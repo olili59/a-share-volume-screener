@@ -57,6 +57,16 @@ function formatVolume(value) {
   return `${Math.round(value).toLocaleString('zh-CN')} 手`;
 }
 
+function formatAverage(value) {
+  return Number.isFinite(value) ? value.toFixed(2) : '—';
+}
+
+function renderMovingAverages(stock) {
+  return MA_DEFS.map(({ period, color }) => (
+    `<span style="color:${color}">MA${period} ${formatAverage(stock[`ma${period}`])}</span>`
+  )).join('');
+}
+
 function render(state) {
   currentState = state;
   const isRunning = state.status === 'running' || state.running;
@@ -93,7 +103,7 @@ function render(state) {
     elements['results-body'].innerHTML = state.results.map((stock) => `
       <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
         <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
-        <td>${stock.close.toFixed(2)}</td>
+        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">${renderMovingAverages(stock)}</span></td>
         <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
         <td>${formatVolume(stock.volume)}</td>
         <td>${formatVolume(stock.averageVolume)}</td>
@@ -160,6 +170,12 @@ const UP_COLOR = '#d94b43';
 const DOWN_COLOR = '#167a63';
 const GRID_COLOR = '#edf0ed';
 const AXIS_COLOR = '#8b9693';
+const MA_DEFS = [
+  { period: 5, color: '#e08a2e' },
+  { period: 10, color: '#3f6fd8' },
+  { period: 30, color: '#8b5cf6' },
+  { period: 60, color: '#5d6b7a' }
+];
 const MODAL = elements['chart-modal'];
 let chartRows = null;
 
@@ -186,6 +202,17 @@ function closeChart() {
   MODAL.hidden = true;
 }
 
+function movingAverageSeries(rows, period) {
+  const series = new Array(rows.length).fill(null);
+  let sum = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    sum += rows[index].close;
+    if (index >= period) sum -= rows[index - period].close;
+    if (index >= period - 1) series[index] = sum / period;
+  }
+  return series;
+}
+
 function drawChart(rows) {
   const canvas = elements['chart-canvas'];
   const width = canvas.clientWidth;
@@ -201,7 +228,7 @@ function drawChart(rows) {
 
   const left = 6;
   const right = 54;
-  const top = 12;
+  const top = 26;
   const bottom = 20;
   const plotWidth = width - left - right;
   const usableHeight = height - top - bottom;
@@ -255,6 +282,41 @@ function drawChart(rows) {
     ctx.globalAlpha = 0.5;
     ctx.fillRect(x - bodyWidth / 2, volumeTop, bodyWidth, top + usableHeight - volumeTop);
     ctx.globalAlpha = 1;
+  });
+
+  const maSeries = MA_DEFS.map(({ period, color }) => ({
+    color,
+    values: movingAverageSeries(rows, period)
+  }));
+  ctx.lineWidth = 1.3;
+  for (const { color, values } of maSeries) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    let started = false;
+    values.forEach((value, index) => {
+      if (value === null) return;
+      const x = xOf(index);
+      const y = yOf(value);
+      if (started) {
+        ctx.lineTo(x, y);
+      } else {
+        ctx.moveTo(x, y);
+        started = true;
+      }
+    });
+    if (started) ctx.stroke();
+  }
+
+  ctx.font = '10px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  let legendX = left + 4;
+  maSeries.forEach(({ color, values }, index) => {
+    const latest = values[values.length - 1];
+    const label = `MA${MA_DEFS[index].period} ${latest === null ? '—' : latest.toFixed(2)}`;
+    ctx.fillStyle = color;
+    ctx.fillText(label, legendX, top - 18);
+    legendX += ctx.measureText(label).width + 12;
   });
 
   ctx.fillStyle = AXIS_COLOR;

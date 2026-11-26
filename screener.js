@@ -56,6 +56,26 @@ function parseKlineRows(klines) {
   }).filter((row) => row.date && Number.isFinite(row.close));
 }
 
+function computeMovingAverages(klines, periods = [5, 10, 30, 60]) {
+  const closes = (Array.isArray(klines) ? klines : [])
+    .map((line) => {
+      if (line && typeof line === 'object' && !Array.isArray(line)) return Number(line.close);
+      return Number(String(line).split(',')[2]);
+    })
+    .filter((close) => Number.isFinite(close));
+
+  const averages = {};
+  for (const period of periods) {
+    if (closes.length < period) {
+      averages[`ma${period}`] = null;
+      continue;
+    }
+    const window = closes.slice(-period);
+    averages[`ma${period}`] = Number((window.reduce((sum, close) => sum + close, 0) / period).toFixed(4));
+  }
+  return averages;
+}
+
 async function fetchKlineRows(code, options = {}) {
   const { limit = 6, fetchImpl, signal } = options;
   const market = code.startsWith('6') ? 1 : 0;
@@ -337,6 +357,7 @@ async function screenMarket(options = {}) {
 }
 
 module.exports = {
+  computeMovingAverages,
   evaluateKlines,
   fetchDailyKlines,
   fetchJson,
