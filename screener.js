@@ -250,7 +250,7 @@ function findConsecutiveRiseSegments(rows, options = {}) {
         && base > 0
         && rows[runEnd].close / base - 1 > threshold
       ) {
-        segments.push({ start: runStart, end: runEnd });
+        segments.push({ start: runStart, end: runEnd, gain: rows[runEnd].close / base - 1 });
       }
       runStart = -1;
     }
@@ -481,8 +481,10 @@ async function screenMarket(options = {}) {
     try {
       const rows = await fetchKlineRows(stock.code, { fetchImpl, signal, limit: 60 });
       const result = evaluateKlines(rows, tradeDate);
-      if (!result || !hasConsecutiveRise(rows)) return { result: null, stock };
-      return { result, stock };
+      const segments = findConsecutiveRiseSegments(rows);
+      if (!result || segments.length === 0) return { result: null, stock };
+      const maxRisePercent = Math.max(...segments.map((segment) => segment.gain)) * 100;
+      return { result: { ...result, maxRisePercent: Number(maxRisePercent.toFixed(2)) }, stock };
     } catch (error) {
       return { error, stock };
     } finally {

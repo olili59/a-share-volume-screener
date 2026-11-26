@@ -55,7 +55,11 @@ test('前6至50日出现连涨累计超10%才算满足', () => {
   rows[30] = { close: 10.8 };
   rows[31] = { close: 11.1 };
   assert.equal(hasConsecutiveRise(rows), true);
-  assert.deepEqual(findConsecutiveRiseSegments(rows), [{ start: 30, end: 31 }]);
+  const segments = findConsecutiveRiseSegments(rows);
+  assert.equal(segments.length, 1);
+  assert.equal(segments[0].start, 30);
+  assert.equal(segments[0].end, 31);
+  assert.ok(Math.abs(segments[0].gain - 0.11) < 1e-9);
 
   const singleDay = Array.from({ length: 60 }, () => ({ close: 10 }));
   singleDay[30] = { close: 11.2 };
@@ -173,6 +177,7 @@ test('完整筛选只请求收涨股票的日K', async () => {
   assert.equal(report.candidates, 1);
   assert.equal(report.results[0].code, '600000');
   assert.equal(report.results[0].name, '上涨股票');
+  assert.equal(report.results[0].maxRisePercent, 12);
 });
 
 test('按当日成交额与前5日均总市值之比从高到低排列', async () => {

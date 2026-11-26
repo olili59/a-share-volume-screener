@@ -85,6 +85,7 @@ function renderStockRow(stock) {
         <td>${formatVolume(stock.volume)}</td>
         <td>${formatVolume(stock.averageVolume)}</td>
         <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
+        <td><span class="gain-badge">${formatPercent(stock.maxRisePercent)}</span></td>
         <td><span class="cap-badge">${formatRatio(stock.turnoverToCapRatio)}</span></td>
       </tr>`;
 }
@@ -97,7 +98,7 @@ function renderResultGroups(results) {
     groups.get(sector).push(stock);
   }
   return [...groups.entries()].map(([sector, stocks]) => `
-      <tr class="sector-row"><td colspan="8">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
+      <tr class="sector-row"><td colspan="9">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
       ${stocks.map(renderStockRow).join('')}`).join('');
 }
 
