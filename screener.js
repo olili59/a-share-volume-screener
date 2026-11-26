@@ -77,11 +77,53 @@ function computeMovingAverages(klines, periods = [5, 10, 30, 60]) {
   return averages;
 }
 
+const SINA_KLINE_URL = 'https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_kl=/CN_MarketDataService.getKLineData';
+
+async function fetchSinaKlineRows(symbol, limit, options = {}) {
+  const { fetchImpl = fetch, signal } = options;
+  if (signal?.aborted) throw new Error('筛选已超时');
+  const query = new URLSearchParams({
+    symbol,
+    scale: '240',
+    ma: 'no',
+    datalen: String(limit)
+  });
+  const response = await fetchImpl(`${SINA_KLINE_URL}?${query}`, {
+    signal: AbortSignal.timeout(8000),
+    headers: {
+      Accept: '*/*',
+      Referer: 'https://finance.sina.com.cn/',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+    }
+  });
+  if (!response.ok) throw new Error(`新浪行情返回HTTP ${response.status}`);
+  const text = await response.text();
+  const match = text.match(/\((\[[\s\S]*\])\)/);
+  if (!match) throw new Error('新浪日K格式异常');
+  return JSON.parse(match[1]).map((row) => ({
+    date: row.day,
+    open: Number(row.open),
+    close: Number(row.close),
+    high: Number(row.high),
+    low: Number(row.low),
+    volume: Number(row.volume) / 100
+  })).filter((row) => row.date && Number.isFinite(row.close) && Number.isFinite(row.volume));
+}
+
 async function fetchKlineRows(code, options = {}) {
   const { limit = 6, fetchImpl, signal } = options;
   const market = code.startsWith('6') ? 1 : 0;
   const symbol = `${market === 1 ? 'sh' : 'sz'}${code}`;
   let lastError;
+
+  try {
+    const rows = await fetchSinaKlineRows(symbol, limit, options);
+    if (rows.length > 0) return rows;
+    lastError = new Error('未获取到该股票日K数据');
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    lastError = error;
+  }
 
   for (let hostIndex = 0; hostIndex < KLINE_HOSTS.length; hostIndex += 1) {
     try {
@@ -214,7 +256,8 @@ async function fetchJson(url, options = {}) {
 
   const reason = lastError?.cause?.message || lastError?.message || '未知错误';
   const code = lastError?.cause?.code || lastError?.code;
-  console.error(`[行情请求失败] ${new URL(url).hostname} ${code || reason}`);
+  const target = new URL(url);
+  console.error(`[行情请求失败] ${target.hostname}${target.pathname} ${code || reason}`);
   throw new Error(`行情请求失败：${reason}${code ? `（${code}）` : ''}`, { cause: lastError });
 }
 
@@ -231,6 +274,12 @@ function klineUrl(secid, limit = 6, hostIndex = 0) {
 }
 
 async function getLatestMarketDate(options = {}) {
+  try {
+    const rows = await fetchSinaKlineRows('sh000001', 1, options);
+    if (rows.length > 0) return rows[rows.length - 1].date;
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+  }
   const payload = await fetchJson(klineUrl('1.000001', 1), options);
   const line = payload?.data?.sh000001?.day?.[0];
   if (!line) throw new Error('无法取得市场交易日历');

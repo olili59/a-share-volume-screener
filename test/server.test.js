@@ -13,8 +13,14 @@ test('休市日定时任务跳过筛选且不推送', async (context) => {
   const app = createApplication({
     env: {},
     now: () => new Date('2026-11-27T09:45:00.000Z'),
-    fetchImpl: async () => {
+    fetchImpl: async (url) => {
       requests += 1;
+      if (String(url).includes('quotes.sina.cn')) {
+        return {
+          ok: true,
+          text: async () => 'var _kl=([{"day":"2026-11-26","open":"3000","close":"3001","high":"3002","low":"2999","volume":"100000"}]);'
+        };
+      }
       return responseWith({ data: { sh000001: { day: [['2026-11-26', '3000', '3001', '3002', '2999', '100']] } } });
     }
   });

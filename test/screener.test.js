@@ -122,7 +122,7 @@ test('完整筛选只请求收涨股票的日K', async () => {
         { code: 'sh600519', name: '*ST测试', zxj: '11', zdf: '10', lb: '3.2' }
       ] } }) };
     }
-    requestedKlines.push(parsed.searchParams.get('param'));
+    if (parsed.searchParams.has('param')) requestedKlines.push(parsed.searchParams.get('param'));
     return { ok: true, json: async () => ({ data: { sh600000: { day: makeKlines().map((line) => line.split(',')) } } }) };
   };
 
@@ -158,6 +158,25 @@ test('按当日成交额与前5日均总市值之比从高到低排列', async (
   assert.ok(Math.abs(first.averageMarketCap - expectedCap) < 1);
   assert.ok(Math.abs(first.turnoverToCapRatio - (200000 * 10000 / expectedCap)) < 1e-9);
   assert.ok(first.turnoverToCapRatio > second.turnoverToCapRatio);
+});
+
+test('新浪日K通道解析JSONP并把成交量换成手', async () => {
+  const fetchImpl = async (url) => {
+    assert.match(String(url), /quotes\.sina\.cn/);
+    return {
+      ok: true,
+      text: async () => 'var _kl=([{"day":"2026-11-26","open":"10.680","high":"10.720","low":"10.530","close":"10.720","volume":"52604103"}]);'
+    };
+  };
+  const rows = await fetchDailyKlines('600000', { fetchImpl, limit: 1 });
+  assert.deepEqual(rows[0], {
+    date: '2026-11-26',
+    open: 10.68,
+    close: 10.72,
+    high: 10.72,
+    low: 10.53,
+    volume: 526041.03
+  });
 });
 
 test('日K序列按OHLCV解析，供图表使用', async () => {
