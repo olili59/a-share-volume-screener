@@ -45,7 +45,7 @@
         <div class="rule-item"><span>03</span><div><strong>当日收涨</strong><small>当日收盘价高于前一交易日</small></div></div>
         <div class="rule-item"><span>04</span><div><strong>站上5日均价</strong><small>收盘价高于前5个交易日收盘均价</small></div></div>
         <div class="rule-item"><span>05</span><div><strong>排除连板</strong><small>近6个交易日出现过连续涨停即不入选</small></div></div>
-        <div class="rule-item"><span>06</span><div><strong>近期强势</strong><small>前6至50个交易日出现过连涨累计超5%</small></div></div>
+        <div class="rule-item"><span>06</span><div><strong>近期强势</strong><small>前6至50个交易日出现过连涨累计超10%</small></div></div>
       </div>
     </section>
 
@@ -117,7 +117,7 @@
         <button class="chart-close" id="chart-close" type="button" aria-label="关闭日K图">×</button>
       </div>
       <canvas id="chart-canvas"></canvas>
-      <p class="chart-tip">红涨绿跌 · MA5/10/30/60 均线 · 下方柱体为成交量 · 点击空白关闭</p>
+      <p class="chart-tip">红涨绿跌 · MA5/10/30/60 均线 · 橙框为前6至50日连涨超10%区间 · 下方柱体为成交量 · 点击空白关闭</p>
     </div>
   </div>
   <script src="/app.js" defer></script>

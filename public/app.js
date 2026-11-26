@@ -137,7 +137,7 @@ function render(state) {
     elements['results-body'].innerHTML = renderResultGroups(state.results);
   } else if (state.status === 'success') {
     elements['empty-title'].textContent = '今日无入选股票';
-    elements['empty-copy'].textContent = '没有股票同时满足放量、收涨、站上5日均价、非连板且前6至50日有连涨超5%的条件。';
+    elements['empty-copy'].textContent = '没有股票同时满足放量、收涨、站上5日均价、非连板且前6至50日有连涨超10%的条件。';
   } else if (state.status === 'closed') {
     elements['empty-title'].textContent = '今日休市';
     elements['empty-copy'].textContent = `最近交易日为 ${state.tradeDate || '未知'}，下个交易日将自动更新。`;
@@ -204,17 +204,20 @@ const MA_DEFS = [
 ];
 const MODAL = elements['chart-modal'];
 let chartRows = null;
+let chartSegments = [];
 
 async function openChart(code, name) {
   MODAL.hidden = false;
   elements['chart-title'].textContent = `${name} ${code}`;
   elements['chart-status'].textContent = '正在加载日K';
   chartRows = null;
+  chartSegments = [];
   try {
     const response = await fetch(`/api/kline?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || '日K获取失败');
     chartRows = payload.klines;
+    chartSegments = Array.isArray(payload.segments) ? payload.segments : [];
     elements['chart-status'].textContent = `最近 ${chartRows.length} 个交易日 · 不复权`;
     drawChart(chartRows);
   } catch (error) {
@@ -289,6 +292,21 @@ function drawChart(rows) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(value.toFixed(2), left + plotWidth + 8, y);
+  }
+
+  if (chartSegments.length > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(224, 138, 46, 0.10)';
+    ctx.strokeStyle = 'rgba(224, 138, 46, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    for (const segment of chartSegments) {
+      const x1 = xOf(segment.start) - step / 2;
+      const x2 = xOf(segment.end) + step / 2;
+      ctx.fillRect(x1, top, x2 - x1, usableHeight);
+      ctx.strokeRect(x1, top, x2 - x1, usableHeight);
+    }
+    ctx.restore();
   }
 
   rows.forEach((row, index) => {

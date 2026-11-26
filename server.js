@@ -7,6 +7,7 @@ const {
   computeMovingAverages,
   fetchDailyKlines,
   fetchIndustries,
+  findConsecutiveRiseSegments,
   getLatestMarketDate,
   isMainBoardStock,
   screenMarket,
@@ -222,7 +223,11 @@ function createApplication(options = {}) {
           return json(response, 400, { error: '股票代码不合法' });
         }
         const klines = await fetchDailyKlines(code, { fetchImpl, limit: 60 });
-        return json(response, 200, { code, klines });
+        return json(response, 200, {
+          code,
+          klines,
+          segments: findConsecutiveRiseSegments(klines)
+        });
       }
       if (request.method === 'GET' && PUBLIC_FILES.has(url.pathname)) {
         const [fileName, contentType] = PUBLIC_FILES.get(url.pathname);

@@ -48,7 +48,7 @@ test('未配置飞书时仍完成筛选并显示未配置', async (context) => {
       }
       const history = Array.from({ length: 54 }, (_, index) => [
         `hist-${index}`, '10',
-        String(index === 31 ? '10.6' : index === 32 ? '10.7' : '10'),
+        String(index === 31 ? '10.8' : index === 32 ? '11.2' : '10'),
         '11', '9', '100'
       ]);
       history.push(

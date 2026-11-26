@@ -27,7 +27,7 @@ function createMessages(tradeDate, results, batchSize = 20) {
   return batches.map((batch, index) => {
     const lines = [
       `A股放量上涨选股｜${tradeDate}`,
-      `共 ${results.length} 只符合：当日成交量 ≥ 前5日均量的2倍、当日收涨、收盘价高于前5个交易日均价、非连板，且前6至50个交易日内出现过连涨累计超5%。`,
+      `共 ${results.length} 只符合：当日成交量 ≥ 前5日均量的2倍、当日收涨、收盘价高于前5个交易日均价、非连板，且前6至50个交易日内出现过连涨累计超10%。`,
       `批次 ${index + 1}/${batches.length}`
     ];
     if (batch.length === 0) {

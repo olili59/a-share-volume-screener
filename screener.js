@@ -194,24 +194,38 @@ async function fetchIndustries(codes, options = {}) {
   return industries;
 }
 
-function hasConsecutiveRise(rows, options = {}) {
-  const { recentSkip = 6, lookback = 50, threshold = 0.05 } = options;
-  if (!Array.isArray(rows) || rows.length < recentSkip + 3) return false;
+function findConsecutiveRiseSegments(rows, options = {}) {
+  const { recentSkip = 6, lookback = 50, threshold = 0.1 } = options;
+  if (!Array.isArray(rows) || rows.length < recentSkip + 3) return [];
   const end = rows.length - 1 - recentSkip;
   const start = Math.max(1, rows.length - 1 - lookback);
+  const segments = [];
   let runStart = -1;
 
-  for (let index = start; index <= end; index += 1) {
-    if (!(rows[index].close > rows[index - 1].close)) {
-      runStart = -1;
+  for (let index = start; index <= end + 1; index += 1) {
+    const rising = index <= end && rows[index].close > rows[index - 1].close;
+    if (rising) {
+      if (runStart === -1) runStart = index;
       continue;
     }
-    if (runStart === -1) runStart = index;
-    if (index - runStart + 1 < 2) continue;
-    const base = rows[runStart - 1].close;
-    if (base > 0 && rows[index].close / base - 1 > threshold) return true;
+    if (runStart !== -1) {
+      const runEnd = index - 1;
+      const base = rows[runStart - 1].close;
+      if (
+        runEnd - runStart + 1 >= 2
+        && base > 0
+        && rows[runEnd].close / base - 1 > threshold
+      ) {
+        segments.push({ start: runStart, end: runEnd });
+      }
+      runStart = -1;
+    }
   }
-  return false;
+  return segments;
+}
+
+function hasConsecutiveRise(rows, options = {}) {
+  return findConsecutiveRiseSegments(rows, options).length > 0;
 }
 
 function evaluateKlines(klines, tradeDate) {
@@ -480,6 +494,7 @@ module.exports = {
   computeMovingAverages,
   evaluateKlines,
   fetchIndustries,
+  findConsecutiveRiseSegments,
   fetchDailyKlines,
   fetchJson,
   getLatestMarketDate,

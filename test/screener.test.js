@@ -6,6 +6,7 @@ const {
   computeMovingAverages,
   evaluateKlines,
   fetchIndustries,
+  findConsecutiveRiseSegments,
   hasConsecutiveRise,
   fetchDailyKlines,
   isMainBoardStock,
@@ -41,27 +42,28 @@ test('5/10/30/60日均线按收盘价滚动窗口计算', () => {
 function longHistory(options = {}) {
   const rows = [];
   for (let index = 0; index < 54; index += 1) {
-    const close = index === 31 ? 10.6 : index === 32 ? 10.7 : 10;
+    const close = index === 31 ? 10.8 : index === 32 ? 11.2 : 10;
     rows.push(`hist-${index},10,${close},11,9,100,0,0,0,0`);
   }
   rows.push(...makeKlines(options));
   return rows;
 }
 
-test('前6至50日出现连涨累计超5%才算满足', () => {
+test('前6至50日出现连涨累计超10%才算满足', () => {
   const rows = Array.from({ length: 60 }, () => ({ close: 10 }));
-  rows[30] = { close: 10.4 };
-  rows[31] = { close: 10.6 };
+  rows[30] = { close: 10.8 };
+  rows[31] = { close: 11.1 };
   assert.equal(hasConsecutiveRise(rows), true);
+  assert.deepEqual(findConsecutiveRiseSegments(rows), [{ start: 30, end: 31 }]);
 
   const singleDay = Array.from({ length: 60 }, () => ({ close: 10 }));
-  singleDay[30] = { close: 10.8 };
-  singleDay[31] = { close: 10.7 };
+  singleDay[30] = { close: 11.2 };
+  singleDay[31] = { close: 11.1 };
   assert.equal(hasConsecutiveRise(singleDay), false);
 
   const recentOnly = Array.from({ length: 60 }, () => ({ close: 10 }));
-  recentOnly[56] = { close: 10.4 };
-  recentOnly[57] = { close: 10.7 };
+  recentOnly[56] = { close: 10.8 };
+  recentOnly[57] = { close: 11.2 };
   assert.equal(hasConsecutiveRise(recentOnly), false);
 });
 
