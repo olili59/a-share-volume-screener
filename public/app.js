@@ -77,7 +77,9 @@ function renderStockRow(stock) {
   return `
       <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
         <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
-        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">均价 ${formatAverage(stock.averageClose)} · ${formatMultiple(stock.close / stock.averageClose)}</span></td>
+        <td class="price-value">${stock.close.toFixed(2)}</td>
+        <td>${formatAverage(stock.averageClose)}</td>
+        <td>${formatMultiple(stock.close / stock.averageClose)}</td>
         <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
         <td>${formatPercent(stock.turnoverRate)}</td>
         <td>${formatVolume(stock.volume)}</td>
@@ -96,7 +98,7 @@ function renderResultGroups(results) {
     groups.get(sector).push(stock);
   }
   return [...groups.entries()].map(([sector, stocks]) => `
-      <tr class="sector-row"><td colspan="9">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
+      <tr class="sector-row"><td colspan="11">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
       ${stocks.map(renderStockRow).join('')}`).join('');
 }
 
