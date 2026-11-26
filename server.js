@@ -4,7 +4,6 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {
-  computeMovingAverages,
   fetchDailyKlines,
   fetchIndustries,
   findConsecutiveRiseSegments,
@@ -29,17 +28,6 @@ function json(response, status, body) {
     'Cache-Control': 'no-store'
   });
   response.end(JSON.stringify(body));
-}
-
-async function withMovingAverages(results, fetchImpl) {
-  return Promise.all(results.map(async (stock) => {
-    try {
-      const klines = await fetchDailyKlines(stock.code, { fetchImpl, limit: 60 });
-      return { ...stock, ...computeMovingAverages(klines) };
-    } catch (error) {
-      return { ...stock, ma5: null, ma10: null, ma30: null, ma60: null };
-    }
-  }));
 }
 
 async function withIndustries(results, fetchImpl) {
@@ -131,8 +119,7 @@ function createApplication(options = {}) {
             state.completed = progress.completed;
           }
         });
-        const averaged = await withMovingAverages(report.results, fetchImpl);
-        const results = await withIndustries(averaged, fetchImpl);
+        const results = await withIndustries(report.results, fetchImpl);
         state.status = 'success';
         state.tradeDate = report.tradeDate;
         state.results = results;

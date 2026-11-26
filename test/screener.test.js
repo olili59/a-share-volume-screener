@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  computeMovingAverages,
   evaluateKlines,
   fetchIndustries,
   findConsecutiveRiseSegments,
@@ -26,19 +25,6 @@ function makeKlines({ currentVolume = 200, currentClose = 11, previousClose = 10
     return `${date},10,${close},11,9,${volume},100000,0,0,0,0`;
   });
 }
-
-test('5/10/30/60日均线按收盘价滚动窗口计算', () => {
-  const klines = Array.from({ length: 60 }, (_, index) => ({
-    date: `2026-08-${index + 1}`,
-    close: index + 1,
-    volume: 100
-  }));
-  assert.deepEqual(computeMovingAverages(klines), { ma5: 58, ma10: 55.5, ma30: 45.5, ma60: 30.5 });
-  assert.deepEqual(
-    computeMovingAverages(klines.slice(0, 20)),
-    { ma5: 18, ma10: 15.5, ma30: null, ma60: null }
-  );
-});
 
 function longHistory(options = {}) {
   const rows = [];

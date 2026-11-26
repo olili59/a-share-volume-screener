@@ -61,10 +61,8 @@ function formatAverage(value) {
   return Number.isFinite(value) ? value.toFixed(2) : '—';
 }
 
-function renderMovingAverages(stock) {
-  return MA_DEFS.map(({ period, color }) => (
-    `<span style="color:${color}">MA${period} ${formatAverage(stock[`ma${period}`])}</span>`
-  )).join('');
+function formatMultiple(value) {
+  return Number.isFinite(value) ? `${value.toFixed(2)}×` : '—';
 }
 
 function formatRatio(value) {
@@ -79,7 +77,7 @@ function renderStockRow(stock) {
   return `
       <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
         <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
-        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">${renderMovingAverages(stock)}</span></td>
+        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">均价 ${formatAverage(stock.averageClose)} · ${formatMultiple(stock.close / stock.averageClose)}</span></td>
         <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
         <td>${formatPercent(stock.turnoverRate)}</td>
         <td>${formatVolume(stock.volume)}</td>
