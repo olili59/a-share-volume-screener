@@ -51,12 +51,12 @@ h1 em { color: var(--red); font-style: normal; }
 .primary-button svg { width: 19px; height: 19px; }
 .primary-button.loading svg { animation: spin 1s linear infinite; }
 .schedule-note { color: var(--muted); font-size: 11px; }
-.rule-strip { margin-top: 52px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.55); }
-.rule-item { min-width: 0; padding: 20px 24px; display: flex; align-items: center; gap: 15px; }
+.rule-strip { margin-top: 52px; display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.55); }
+.rule-item { min-width: 0; padding: 20px 18px; display: flex; align-items: center; gap: 12px; }
 .rule-item + .rule-item { border-left: 1px solid var(--line); }
 .rule-item > span { color: #bdc5c2; font-family: Georgia, serif; font-size: 26px; font-style: italic; }
 .rule-item strong { display: block; margin-bottom: 5px; font-size: 14px; }
-.rule-item small { display: block; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.rule-item small { display: block; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .dashboard { padding-bottom: 52px; }
 .summary-grid { display: grid; grid-template-columns: 1.05fr 1fr 1fr; gap: 16px; }
 .summary-card { min-height: 158px; padding: 24px; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }

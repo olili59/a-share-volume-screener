@@ -85,6 +85,17 @@ async function fetchDailyKlines(code, options = {}) {
   return fetchKlineRows(code, { limit: 60, ...options });
 }
 
+function isLimitUpClose(close, previousClose) {
+  if (!Number.isFinite(close) || !Number.isFinite(previousClose) || previousClose <= 0) return false;
+  const limitPrice = Math.round(previousClose * 1.1 * 100) / 100;
+  return close >= limitPrice - 0.001;
+}
+
+function isConsecutiveLimitUp(rows) {
+  return isLimitUpClose(rows[5].close, rows[4].close)
+    && isLimitUpClose(rows[4].close, rows[3].close);
+}
+
 function evaluateKlines(klines, tradeDate) {
   if (!Array.isArray(klines) || klines.length < 6) {
     throw new Error('最近6个交易日行情不完整');
@@ -119,6 +130,7 @@ function evaluateKlines(klines, tradeDate) {
   if (
     current.close <= previousClose
     || current.close <= averageClose
+    || isConsecutiveLimitUp(rows)
     || current.volume * 5 < previousFiveVolume * 2
   ) {
     return null;
