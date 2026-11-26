@@ -75,14 +75,23 @@ test('连续两日涨停（连板）时不入选', () => {
   assert.equal(evaluateKlines(klines, '2026-11-26'), null);
 });
 
-test('仅当日首板、前一日未涨停时仍可入选', () => {
-  const closes = [9, 10, 11, 12.1, 13.31, 14.5];
+test('近期出现过连续涨停（今日已开板）也不入选', () => {
+  const closes = [9, 10, 11, 12.1, 12.8, 13.2];
+  const klines = dates.map((date, index) => {
+    const volume = index === 5 ? 300 : 100;
+    return `${date},10,${closes[index]},15,9,${volume},100000,0,0,0,0`;
+  });
+  assert.equal(evaluateKlines(klines, '2026-11-26'), null);
+});
+
+test('仅当日首板、近期无连板时仍可入选', () => {
+  const closes = [9, 10, 10.4, 10.9, 11, 12.1];
   const klines = dates.map((date, index) => {
     const volume = index === 5 ? 300 : 100;
     return `${date},10,${closes[index]},15,9,${volume},100000,0,0,0,0`;
   });
   const result = evaluateKlines(klines, '2026-11-26');
-  assert.equal(result.close, 14.5);
+  assert.equal(result.close, 12.1);
 });
 
 test('成交量不足2倍时不入选', () => {

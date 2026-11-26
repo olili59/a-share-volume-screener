@@ -154,9 +154,16 @@ function isLimitUpClose(close, previousClose) {
   return close >= limitPrice - 0.001;
 }
 
-function isConsecutiveLimitUp(rows) {
-  return isLimitUpClose(rows[5].close, rows[4].close)
-    && isLimitUpClose(rows[4].close, rows[3].close);
+function hasLimitUpStreak(rows) {
+  for (let index = 2; index < rows.length; index += 1) {
+    if (
+      isLimitUpClose(rows[index].close, rows[index - 1].close)
+      && isLimitUpClose(rows[index - 1].close, rows[index - 2].close)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function evaluateKlines(klines, tradeDate) {
@@ -193,7 +200,7 @@ function evaluateKlines(klines, tradeDate) {
   if (
     current.close <= previousClose
     || current.close <= averageClose
-    || isConsecutiveLimitUp(rows)
+    || hasLimitUpStreak(rows)
     || current.volume * 5 < previousFiveVolume * 2
   ) {
     return null;
