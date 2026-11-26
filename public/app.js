@@ -5,11 +5,34 @@ const elements = Object.fromEntries([
   'screen-detail', 'progress-wrap', 'progress-bar', 'push-status', 'push-detail',
   'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
   'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
-  'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close'
+  'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close', 'copy-codes'
 ].map((id) => [id, document.getElementById(id)]));
 
 let currentState = null;
 let pollTimer = null;
+let copyTimer = null;
+
+async function copyAllCodes() {
+  const codes = (currentState?.results || []).map((stock) => stock.code);
+  if (codes.length === 0) return;
+  const text = codes.join(',');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    document.body.appendChild(helper);
+    helper.select();
+    document.execCommand('copy');
+    helper.remove();
+  }
+  const button = elements['copy-codes'];
+  button.textContent = `已复制 ${codes.length} 只`;
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    button.textContent = '复制全部代码';
+  }, 2000);
+}
 
 const screenLabels = {
   idle: ['等待筛选', '首次访问将自动开始'],
@@ -121,6 +144,7 @@ function render(state) {
 
   const hasResults = state.results.length > 0;
   elements['table-wrap'].hidden = !hasResults;
+  elements['copy-codes'].hidden = !hasResults;
   elements['empty-state'].hidden = hasResults;
   if (hasResults) {
     elements['results-body'].innerHTML = renderResultGroups(state.results);
@@ -383,6 +407,7 @@ window.addEventListener('resize', () => {
 });
 
 elements['refresh-button'].addEventListener('click', requestRefresh);
+elements['copy-codes'].addEventListener('click', copyAllCodes);
 setInterval(updateClock, 1000);
 updateClock();
 loadStatus();
