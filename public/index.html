@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="筛选沪深主板中当日成交量达到前5日均量2倍且收涨的股票，每个交易日定时更新。">
+  <meta name="description" content="筛选沪深主板中当日成交量达到前5日均量2倍、收涨且收盘价高于前5个交易日均价的股票，每个交易日定时更新。">
   <title>量能选股｜A股主板放量上涨</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -43,6 +43,7 @@
         <div class="rule-item"><span>01</span><div><strong>沪深主板</strong><small>剔除创业板、科创板、北交所及ST股票</small></div></div>
         <div class="rule-item"><span>02</span><div><strong>成交量 ≥ 2.0×</strong><small>不低于此前5个交易日均量的2倍</small></div></div>
         <div class="rule-item"><span>03</span><div><strong>当日收涨</strong><small>当日收盘价高于前一交易日</small></div></div>
+        <div class="rule-item"><span>04</span><div><strong>站上5日均价</strong><small>收盘价高于前5个交易日收盘均价</small></div></div>
       </div>
     </section>
 

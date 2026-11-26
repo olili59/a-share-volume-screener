@@ -26,7 +26,30 @@ test('成交量恰好为前5日均量2倍且收涨时入选', () => {
   const result = evaluateKlines(makeKlines(), '2026-11-26');
   assert.equal(result.volumeRatio, 2);
   assert.equal(result.averageVolume, 100);
+  assert.equal(result.averageClose, 10);
   assert.equal(result.changePercent, 10);
+});
+
+test('收盘价低于前5个交易日均价时不入选', () => {
+  const previousCloses = [10, 13, 14, 15, 11];
+  const klines = dates.map((date, index) => {
+    const close = index < 5 ? previousCloses[index] : 12;
+    const volume = index === 5 ? 300 : 100;
+    return `${date},10,${close},15,9,${volume},100000,0,0,0,0`;
+  });
+  assert.equal(evaluateKlines(klines, '2026-11-26'), null);
+});
+
+test('收盘价高于前5个交易日均价且收涨时入选', () => {
+  const previousCloses = [10, 13, 14, 15, 11];
+  const klines = dates.map((date, index) => {
+    const close = index < 5 ? previousCloses[index] : 13;
+    const volume = index === 5 ? 300 : 100;
+    return `${date},10,${close},15,9,${volume},100000,0,0,0,0`;
+  });
+  const result = evaluateKlines(klines, '2026-11-26');
+  assert.equal(result.averageClose, 12.6);
+  assert.equal(result.close, 13);
 });
 
 test('成交量不足2倍时不入选', () => {

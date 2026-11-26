@@ -109,21 +109,29 @@ function evaluateKlines(klines, tradeDate) {
     throw new Error('行情包含无效价格或成交量');
   }
 
-  const previousFiveVolume = rows.slice(0, 5).reduce((sum, row) => sum + row.volume, 0);
+  const previousRows = rows.slice(0, 5);
+  const previousFiveVolume = previousRows.reduce((sum, row) => sum + row.volume, 0);
+  const previousFiveClose = previousRows.reduce((sum, row) => sum + row.close, 0);
   const current = rows[5];
   const previousClose = rows[4].close;
-  if (current.close <= previousClose || current.volume * 5 < previousFiveVolume * 2) {
+  const averageVolume = previousFiveVolume / 5;
+  const averageClose = previousFiveClose / 5;
+  if (
+    current.close <= previousClose
+    || current.close <= averageClose
+    || current.volume * 5 < previousFiveVolume * 2
+  ) {
     return null;
   }
 
-  const averageVolume = previousFiveVolume / 5;
   return {
     tradeDate,
     close: current.close,
     changePercent: previousClose > 0 ? Number(((current.close / previousClose - 1) * 100).toFixed(4)) : 0,
     volume: current.volume,
     averageVolume,
-    volumeRatio: averageVolume > 0 ? current.volume / averageVolume : 0
+    volumeRatio: averageVolume > 0 ? current.volume / averageVolume : 0,
+    averageClose: Number(averageClose.toFixed(4))
   };
 }
 

@@ -101,7 +101,7 @@ function render(state) {
       </tr>`).join('');
   } else if (state.status === 'success') {
     elements['empty-title'].textContent = '今日无入选股票';
-    elements['empty-copy'].textContent = '没有股票同时满足放量与收涨条件。';
+    elements['empty-copy'].textContent = '没有股票同时满足放量、收涨且站上前5日均价的条件。';
   } else if (state.status === 'closed') {
     elements['empty-title'].textContent = '今日休市';
     elements['empty-copy'].textContent = `最近交易日为 ${state.tradeDate || '未知'}，下个交易日将自动更新。`;
