@@ -266,6 +266,8 @@ async function getMainBoardStocks(options = {}) {
         price: Number(item.zxj),
         changePercent: Number(item.zdf),
         listedVolumeRatio: Number(item.lb),
+        amount: Number(item.turnover) * 10000,
+        marketCap: Number(item.zsz) * 100000000,
         market: symbol.startsWith('sh') ? 1 : 0
       };
       if (isMainBoardStock(stock)) stocks.push(stock);
@@ -341,12 +343,22 @@ async function screenMarket(options = {}) {
 
   const results = outcomes
     .filter((outcome) => outcome.result)
-    .map(({ stock, result }) => ({
-      code: stock.code,
-      name: stock.name,
-      ...result
-    }))
-    .sort((a, b) => b.volumeRatio - a.volumeRatio);
+    .map(({ stock, result }) => {
+      const averageMarketCap = stock.marketCap > 0 && result.close > 0
+        ? stock.marketCap * (result.averageClose / result.close)
+        : null;
+      const amount = Number.isFinite(stock.amount) ? stock.amount : null;
+      const ratioValid = Number.isFinite(amount) && Number.isFinite(averageMarketCap) && averageMarketCap > 0;
+      return {
+        code: stock.code,
+        name: stock.name,
+        ...result,
+        amount,
+        averageMarketCap,
+        turnoverToCapRatio: ratioValid ? amount / averageMarketCap : null
+      };
+    })
+    .sort((a, b) => (b.turnoverToCapRatio ?? -1) - (a.turnoverToCapRatio ?? -1));
 
   return {
     tradeDate,

@@ -67,6 +67,10 @@ function renderMovingAverages(stock) {
   )).join('');
 }
 
+function formatRatio(value) {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '—';
+}
+
 function render(state) {
   currentState = state;
   const isRunning = state.status === 'running' || state.running;
@@ -93,8 +97,8 @@ function render(state) {
   elements['error-banner'].textContent = state.error || '';
   elements['updated-at'].textContent = formatDateTime(state.updatedAt);
   elements['results-caption'].textContent = state.status === 'success'
-    ? `扫描 ${state.total} 只主板股票，按放量倍数从高到低排列`
-    : '按放量倍数从高到低排列';
+    ? `扫描 ${state.total} 只主板股票，按成交额/前5日均市值从高到低排列`
+    : '按成交额/前5日均市值从高到低排列';
 
   const hasResults = state.results.length > 0;
   elements['table-wrap'].hidden = !hasResults;
@@ -108,6 +112,7 @@ function render(state) {
         <td>${formatVolume(stock.volume)}</td>
         <td>${formatVolume(stock.averageVolume)}</td>
         <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
+        <td><span class="cap-badge">${formatRatio(stock.turnoverToCapRatio)}</span></td>
       </tr>`).join('');
   } else if (state.status === 'success') {
     elements['empty-title'].textContent = '今日无入选股票';

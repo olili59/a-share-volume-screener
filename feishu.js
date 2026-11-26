@@ -13,6 +13,10 @@ function formatNumber(value) {
   return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
 }
 
+function formatRatio(value) {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '—';
+}
+
 function createMessages(tradeDate, results, batchSize = 20) {
   const batches = [];
   for (let index = 0; index < results.length; index += batchSize) {
@@ -31,7 +35,7 @@ function createMessages(tradeDate, results, batchSize = 20) {
     } else {
       for (const stock of batch) {
         lines.push(
-          `${stock.code} ${stock.name}｜收盘 ${stock.close.toFixed(2)}｜涨幅 ${stock.changePercent.toFixed(2)}%｜量比 ${stock.volumeRatio.toFixed(2)}｜成交量 ${formatNumber(stock.volume)}手`
+          `${stock.code} ${stock.name}｜收盘 ${stock.close.toFixed(2)}｜涨幅 ${stock.changePercent.toFixed(2)}%｜量比 ${stock.volumeRatio.toFixed(2)}｜成交额/5日均市值 ${formatRatio(stock.turnoverToCapRatio)}｜成交量 ${formatNumber(stock.volume)}手`
         );
       }
     }

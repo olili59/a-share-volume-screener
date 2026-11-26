@@ -134,6 +134,32 @@ test('完整筛选只请求收涨股票的日K', async () => {
   assert.equal(report.results[0].name, '上涨股票');
 });
 
+test('按当日成交额与前5日均总市值之比从高到低排列', async () => {
+  const dayRows = dates.map((date, index) => [
+    date, '10', String(index === 5 ? 11 : 10), '11', '9',
+    String(index === 5 ? 200 : 100), '0', '0', '0', '0'
+  ]);
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.includes('/getBoardRankList')) {
+      return { ok: true, json: async () => ({ data: { total: 2, rank_list: [
+        { code: 'sh600000', name: '高换手', zxj: '11', zdf: '10', lb: '3', turnover: '200000', zsz: '110000' },
+        { code: 'sh601111', name: '低换手', zxj: '11', zdf: '10', lb: '3', turnover: '20000', zsz: '110000' }
+      ] } }) };
+    }
+    const symbol = parsed.searchParams.get('param').split(',')[0];
+    return { ok: true, json: async () => ({ data: { [symbol]: { day: dayRows } } }) };
+  };
+
+  const report = await screenMarket({ tradeDate: '2026-11-26', fetchImpl });
+  assert.deepEqual(report.results.map((item) => item.code), ['600000', '601111']);
+  const [first, second] = report.results;
+  const expectedCap = 110000 * 100000000 * (10 / 11);
+  assert.ok(Math.abs(first.averageMarketCap - expectedCap) < 1);
+  assert.ok(Math.abs(first.turnoverToCapRatio - (200000 * 10000 / expectedCap)) < 1e-9);
+  assert.ok(first.turnoverToCapRatio > second.turnoverToCapRatio);
+});
+
 test('日K序列按OHLCV解析，供图表使用', async () => {
   const fetchImpl = async () => ({ ok: true, json: async () => ({ data: { sh600000: { day: [
     ['2026-11-24', '10.0', '10.5', '10.6', '9.9', '1000'],
