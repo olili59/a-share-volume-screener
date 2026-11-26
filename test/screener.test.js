@@ -152,8 +152,8 @@ test('按当日成交额与前5日均总市值之比从高到低排列', async (
     const parsed = new URL(url);
     if (parsed.pathname.includes('/getBoardRankList')) {
       return { ok: true, json: async () => ({ data: { total: 2, rank_list: [
-        { code: 'sh600000', name: '高换手', zxj: '11', zdf: '10', lb: '3', turnover: '200000', zsz: '110000' },
-        { code: 'sh601111', name: '低换手', zxj: '11', zdf: '10', lb: '3', turnover: '20000', zsz: '110000' }
+        { code: 'sh600000', name: '高换手', zxj: '11', zdf: '10', lb: '3', hsl: '22.32', turnover: '200000', zsz: '110000' },
+        { code: 'sh601111', name: '低换手', zxj: '11', zdf: '10', lb: '3', hsl: '3.10', turnover: '20000', zsz: '110000' }
       ] } }) };
     }
     const symbol = parsed.searchParams.get('param').split(',')[0];
@@ -167,6 +167,8 @@ test('按当日成交额与前5日均总市值之比从高到低排列', async (
   assert.ok(Math.abs(first.averageMarketCap - expectedCap) < 1);
   assert.ok(Math.abs(first.turnoverToCapRatio - (200000 * 10000 / expectedCap)) < 1e-9);
   assert.ok(first.turnoverToCapRatio > second.turnoverToCapRatio);
+  assert.equal(first.turnoverRate, 22.32);
+  assert.equal(second.turnoverRate, 3.1);
 });
 
 test('新浪日K通道解析JSONP并把成交量换成手', async () => {

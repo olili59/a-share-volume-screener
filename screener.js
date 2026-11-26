@@ -322,6 +322,7 @@ async function getMainBoardStocks(options = {}) {
         name: String(item.name || ''),
         price: Number(item.zxj),
         changePercent: Number(item.zdf),
+        turnoverRate: Number(item.hsl),
         listedVolumeRatio: Number(item.lb),
         amount: Number(item.turnover) * 10000,
         marketCap: Number(item.zsz) * 100000000,
@@ -411,6 +412,7 @@ async function screenMarket(options = {}) {
         name: stock.name,
         ...result,
         amount,
+        turnoverRate: Number.isFinite(stock.turnoverRate) ? stock.turnoverRate : null,
         averageMarketCap,
         turnoverToCapRatio: ratioValid ? amount / averageMarketCap : null
       };

@@ -71,6 +71,10 @@ function formatRatio(value) {
   return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '—';
 }
 
+function formatPercent(value) {
+  return Number.isFinite(value) ? `${value.toFixed(2)}%` : '—';
+}
+
 function render(state) {
   currentState = state;
   const isRunning = state.status === 'running' || state.running;
@@ -109,6 +113,7 @@ function render(state) {
         <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
         <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">${renderMovingAverages(stock)}</span></td>
         <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
+        <td>${formatPercent(stock.turnoverRate)}</td>
         <td>${formatVolume(stock.volume)}</td>
         <td>${formatVolume(stock.averageVolume)}</td>
         <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
