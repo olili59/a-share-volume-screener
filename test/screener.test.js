@@ -6,6 +6,7 @@ const {
   computeMovingAverages,
   evaluateKlines,
   fetchIndustries,
+  hasConsecutiveRise,
   fetchDailyKlines,
   isMainBoardStock,
   isStStock,
@@ -35,6 +36,33 @@ test('5/10/30/60日均线按收盘价滚动窗口计算', () => {
     computeMovingAverages(klines.slice(0, 20)),
     { ma5: 18, ma10: 15.5, ma30: null, ma60: null }
   );
+});
+
+function longHistory(options = {}) {
+  const rows = [];
+  for (let index = 0; index < 54; index += 1) {
+    const close = index === 31 ? 10.6 : index === 32 ? 10.7 : 10;
+    rows.push(`hist-${index},10,${close},11,9,100,0,0,0,0`);
+  }
+  rows.push(...makeKlines(options));
+  return rows;
+}
+
+test('前6至50日出现连涨累计超5%才算满足', () => {
+  const rows = Array.from({ length: 60 }, () => ({ close: 10 }));
+  rows[30] = { close: 10.4 };
+  rows[31] = { close: 10.6 };
+  assert.equal(hasConsecutiveRise(rows), true);
+
+  const singleDay = Array.from({ length: 60 }, () => ({ close: 10 }));
+  singleDay[30] = { close: 10.8 };
+  singleDay[31] = { close: 10.7 };
+  assert.equal(hasConsecutiveRise(singleDay), false);
+
+  const recentOnly = Array.from({ length: 60 }, () => ({ close: 10 }));
+  recentOnly[56] = { close: 10.4 };
+  recentOnly[57] = { close: 10.7 };
+  assert.equal(hasConsecutiveRise(recentOnly), false);
 });
 
 test('成交量恰好为前5日均量2倍且收涨时入选', () => {
@@ -133,11 +161,11 @@ test('完整筛选只请求收涨股票的日K', async () => {
       ] } }) };
     }
     if (parsed.searchParams.has('param')) requestedKlines.push(parsed.searchParams.get('param'));
-    return { ok: true, json: async () => ({ data: { sh600000: { day: makeKlines().map((line) => line.split(',')) } } }) };
+    return { ok: true, json: async () => ({ data: { sh600000: { day: longHistory().map((line) => line.split(',')) } } }) };
   };
 
   const report = await screenMarket({ tradeDate: '2026-11-26', fetchImpl });
-  assert.deepEqual(requestedKlines, ['sh600000,day,,,6,']);
+  assert.deepEqual(requestedKlines, ['sh600000,day,,,60,']);
   assert.equal(report.total, 4);
   assert.equal(report.candidates, 1);
   assert.equal(report.results[0].code, '600000');
@@ -145,10 +173,7 @@ test('完整筛选只请求收涨股票的日K', async () => {
 });
 
 test('按当日成交额与前5日均总市值之比从高到低排列', async () => {
-  const dayRows = dates.map((date, index) => [
-    date, '10', String(index === 5 ? 11 : 10), '11', '9',
-    String(index === 5 ? 200 : 100), '0', '0', '0', '0'
-  ]);
+  const dayRows = longHistory().map((line) => line.split(','));
   const fetchImpl = async (url) => {
     const parsed = new URL(url);
     if (parsed.pathname.includes('/getBoardRankList')) {

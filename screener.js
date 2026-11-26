@@ -194,6 +194,26 @@ async function fetchIndustries(codes, options = {}) {
   return industries;
 }
 
+function hasConsecutiveRise(rows, options = {}) {
+  const { recentSkip = 6, lookback = 50, threshold = 0.05 } = options;
+  if (!Array.isArray(rows) || rows.length < recentSkip + 3) return false;
+  const end = rows.length - 1 - recentSkip;
+  const start = Math.max(1, rows.length - 1 - lookback);
+  let runStart = -1;
+
+  for (let index = start; index <= end; index += 1) {
+    if (!(rows[index].close > rows[index - 1].close)) {
+      runStart = -1;
+      continue;
+    }
+    if (runStart === -1) runStart = index;
+    if (index - runStart + 1 < 2) continue;
+    const base = rows[runStart - 1].close;
+    if (base > 0 && rows[index].close / base - 1 > threshold) return true;
+  }
+  return false;
+}
+
 function evaluateKlines(klines, tradeDate) {
   if (!Array.isArray(klines) || klines.length < 6) {
     throw new Error('最近6个交易日行情不完整');
@@ -411,8 +431,9 @@ async function screenMarket(options = {}) {
   const outcomes = await mapWithConcurrency(candidates, concurrency, async (stock) => {
     if (signal?.aborted) throw new Error('筛选已超时');
     try {
-      const rows = await fetchKlineRows(stock.code, { fetchImpl, signal });
+      const rows = await fetchKlineRows(stock.code, { fetchImpl, signal, limit: 60 });
       const result = evaluateKlines(rows, tradeDate);
+      if (!result || !hasConsecutiveRise(rows)) return { result: null, stock };
       return { result, stock };
     } catch (error) {
       return { error, stock };
@@ -463,6 +484,7 @@ module.exports = {
   fetchJson,
   getLatestMarketDate,
   getMainBoardStocks,
+  hasConsecutiveRise,
   isMainBoardStock,
   isStStock,
   parseKlineRows,

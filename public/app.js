@@ -137,7 +137,7 @@ function render(state) {
     elements['results-body'].innerHTML = renderResultGroups(state.results);
   } else if (state.status === 'success') {
     elements['empty-title'].textContent = '今日无入选股票';
-    elements['empty-copy'].textContent = '没有股票同时满足放量、收涨、站上前5日均价且非连板的条件。';
+    elements['empty-copy'].textContent = '没有股票同时满足放量、收涨、站上5日均价、非连板且前6至50日有连涨超5%的条件。';
   } else if (state.status === 'closed') {
     elements['empty-title'].textContent = '今日休市';
     elements['empty-copy'].textContent = `最近交易日为 ${state.tradeDate || '未知'}，下个交易日将自动更新。`;
