@@ -13,7 +13,8 @@ const {
   isStStock,
   screenMarket,
   shanghaiDate,
-  shanghaiTime
+  shanghaiTime,
+  toWeeklyKlines
 } = require('../screener');
 
 const dates = ['2026-11-19', '2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
@@ -250,6 +251,21 @@ test('日K序列按OHLCV解析，供图表使用', async () => {
     low: 10.4,
     volume: 2000
   });
+});
+
+test('日K按自然周聚合成周K', () => {
+  const rows = [
+    { date: '2026-11-16', open: 10, close: 10.5, high: 10.6, low: 9.9, volume: 100 },
+    { date: '2026-11-17', open: 10.5, close: 11, high: 11.2, low: 10.4, volume: 200 },
+    { date: '2026-11-20', open: 11, close: 10.8, high: 11.1, low: 10.6, volume: 50 },
+    { date: '2026-11-23', open: 10.8, close: 11.5, high: 11.6, low: 10.7, volume: 400 }
+  ];
+  const weeks = toWeeklyKlines(rows);
+  assert.equal(weeks.length, 2);
+  assert.deepEqual(weeks[0], {
+    date: '2026-11-20', open: 10, close: 10.8, high: 11.2, low: 9.9, volume: 350
+  });
+  assert.equal(weeks[1].volume, 400);
 });
 
 test('北京时间日期与定时窗口不依赖服务器时区', () => {

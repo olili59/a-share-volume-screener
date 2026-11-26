@@ -194,6 +194,40 @@ async function fetchIndustries(codes, options = {}) {
   return industries;
 }
 
+function weekKeyOf(dateText) {
+  const date = new Date(`${dateText}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return dateText;
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+function toWeeklyKlines(rows) {
+  const weeks = [];
+  let current = null;
+  for (const row of rows) {
+    const key = weekKeyOf(row.date);
+    if (!current || current.key !== key) {
+      current = {
+        key,
+        date: row.date,
+        open: row.open,
+        close: row.close,
+        high: row.high,
+        low: row.low,
+        volume: row.volume
+      };
+      weeks.push(current);
+    } else {
+      current.date = row.date;
+      current.close = row.close;
+      current.high = Math.max(current.high, row.high);
+      current.low = Math.min(current.low, row.low);
+      current.volume += row.volume;
+    }
+  }
+  return weeks.map(({ key, ...week }) => week);
+}
+
 function findConsecutiveRiseSegments(rows, options = {}) {
   const { recentSkip = 6, lookback = 50, threshold = 0.1 } = options;
   if (!Array.isArray(rows) || rows.length < recentSkip + 3) return [];
@@ -507,5 +541,6 @@ module.exports = {
   mapWithConcurrency,
   screenMarket,
   shanghaiDate,
-  shanghaiTime
+  shanghaiTime,
+  toWeeklyKlines
 };

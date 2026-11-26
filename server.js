@@ -12,7 +12,8 @@ const {
   isMainBoardStock,
   screenMarket,
   shanghaiDate,
-  shanghaiTime
+  shanghaiTime,
+  toWeeklyKlines
 } = require('./screener');
 const { sendReport } = require('./feishu');
 
@@ -222,11 +223,13 @@ function createApplication(options = {}) {
         if (!/^\d{6}$/.test(code) || !isMainBoardStock({ code })) {
           return json(response, 400, { error: '股票代码不合法' });
         }
-        const klines = await fetchDailyKlines(code, { fetchImpl, limit: 60 });
+        const daily = await fetchDailyKlines(code, { fetchImpl, limit: 320 });
+        const klines = daily.slice(-60);
         return json(response, 200, {
           code,
           klines,
-          segments: findConsecutiveRiseSegments(klines)
+          segments: findConsecutiveRiseSegments(klines),
+          weekly: toWeeklyKlines(daily).slice(-60)
         });
       }
       if (request.method === 'GET' && PUBLIC_FILES.has(url.pathname)) {

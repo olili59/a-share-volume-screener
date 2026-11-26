@@ -116,7 +116,16 @@
         </div>
         <button class="chart-close" id="chart-close" type="button" aria-label="关闭日K图">×</button>
       </div>
-      <canvas id="chart-canvas"></canvas>
+      <div class="chart-body">
+        <section class="chart-panel">
+          <h4>日K</h4>
+          <canvas id="chart-canvas"></canvas>
+        </section>
+        <section class="chart-panel">
+          <h4>周K</h4>
+          <canvas id="chart-canvas-weekly"></canvas>
+        </section>
+      </div>
       <p class="chart-tip">红涨绿跌 · MA5/10/30/60 均线 · 橙框为前6至50日连涨超10%区间 · 下方柱体为成交量 · 点击空白关闭</p>
     </div>
   </div>

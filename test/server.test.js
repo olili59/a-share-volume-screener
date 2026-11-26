@@ -106,6 +106,8 @@ test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
   assert.equal(success.status, 200);
   assert.equal(payload.klines.length, 2);
   assert.equal(payload.klines[1].close, 11);
+  assert.equal(payload.weekly.length, 1);
+  assert.equal(payload.weekly[0].volume, 3000);
 
   const rejected = await fetch(`http://127.0.0.1:${port}/api/kline?code=300001`);
   assert.equal(rejected.status, 400);

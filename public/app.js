@@ -5,7 +5,7 @@ const elements = Object.fromEntries([
   'screen-detail', 'progress-wrap', 'progress-bar', 'push-status', 'push-detail',
   'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
   'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
-  'chart-status', 'chart-canvas', 'chart-close'
+  'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close'
 ].map((id) => [id, document.getElementById(id)]));
 
 let currentState = null;
@@ -204,6 +204,7 @@ const MA_DEFS = [
 ];
 const MODAL = elements['chart-modal'];
 let chartRows = null;
+let chartWeekly = null;
 let chartSegments = [];
 
 async function openChart(code, name) {
@@ -211,19 +212,23 @@ async function openChart(code, name) {
   elements['chart-title'].textContent = `${name} ${code}`;
   elements['chart-status'].textContent = '正在加载日K';
   chartRows = null;
+  chartWeekly = null;
   chartSegments = [];
   try {
     const response = await fetch(`/api/kline?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || '日K获取失败');
     chartRows = payload.klines;
+    chartWeekly = Array.isArray(payload.weekly) ? payload.weekly : [];
     chartSegments = Array.isArray(payload.segments) ? payload.segments : [];
-    elements['chart-status'].textContent = `最近 ${chartRows.length} 个交易日 · 不复权`;
-    drawChart(chartRows);
+    elements['chart-status'].textContent = `日K ${chartRows.length} 日 · 周K ${chartWeekly.length} 周 · 不复权`;
+    drawChart(elements['chart-canvas'], chartRows, chartSegments);
+    drawChart(elements['chart-canvas-weekly'], chartWeekly, []);
   } catch (error) {
     elements['chart-status'].textContent = error.message;
-    const canvas = elements['chart-canvas'];
-    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    [elements['chart-canvas'], elements['chart-canvas-weekly']].forEach((canvas) => {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    });
   }
 }
 
@@ -242,8 +247,7 @@ function movingAverageSeries(rows, period) {
   return series;
 }
 
-function drawChart(rows) {
-  const canvas = elements['chart-canvas'];
+function drawChart(canvas, rows, segments = []) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!rows.length || width < 40 || height < 80) return;
@@ -294,13 +298,13 @@ function drawChart(rows) {
     ctx.fillText(value.toFixed(2), left + plotWidth + 8, y);
   }
 
-  if (chartSegments.length > 0) {
+  if (segments.length > 0) {
     ctx.save();
     ctx.fillStyle = 'rgba(224, 138, 46, 0.10)';
     ctx.strokeStyle = 'rgba(224, 138, 46, 0.55)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
-    for (const segment of chartSegments) {
+    for (const segment of segments) {
       const x1 = xOf(segment.start) - step / 2;
       const x2 = xOf(segment.end) + step / 2;
       ctx.fillRect(x1, top, x2 - x1, usableHeight);
@@ -384,7 +388,9 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !MODAL.hidden) closeChart();
 });
 window.addEventListener('resize', () => {
-  if (!MODAL.hidden && chartRows) drawChart(chartRows);
+  if (MODAL.hidden) return;
+  if (chartRows) drawChart(elements['chart-canvas'], chartRows, chartSegments);
+  if (chartWeekly) drawChart(elements['chart-canvas-weekly'], chartWeekly, []);
 });
 
 elements['refresh-button'].addEventListener('click', requestRefresh);
