@@ -1,0 +1,112 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createApplication } = require('../server');
+
+function responseWith(payload) {
+  return { ok: true, json: async () => payload };
+}
+
+test('休市日定时任务跳过筛选且不推送', async (context) => {
+  let requests = 0;
+  const app = createApplication({
+    env: {},
+    now: () => new Date('2026-11-27T09:45:00.000Z'),
+    fetchImpl: async () => {
+      requests += 1;
+      return responseWith({ data: { sh000001: { day: [['2026-11-26', '3000', '3001', '3002', '2999', '100']] } } });
+    }
+  });
+  context.after(() => clearInterval(app.timer));
+  await app.scheduledTick();
+  assert.equal(app.snapshot().status, 'closed');
+  assert.equal(app.snapshot().tradeDate, '2026-11-26');
+  assert.equal(app.snapshot().push.status, 'not_required');
+  assert.equal(requests, 1);
+});
+
+test('未配置飞书时仍完成筛选并显示未配置', async (context) => {
+  const app = createApplication({
+    env: {},
+    now: () => new Date('2026-11-26T09:45:00.000Z'),
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.searchParams.get('param') === 'sh000001,day,,,1,') {
+        return responseWith({ data: { sh000001: { day: [['2026-11-26', '3000', '3001', '3002', '2999', '100']] } } });
+      }
+      if (parsed.pathname.includes('/getBoardRankList')) {
+        return responseWith({ data: { total: 1, rank_list: [
+          { code: 'sh600000', name: '测试股票', zxj: '11', zdf: '10' }
+        ] } });
+      }
+      return responseWith({ data: { sh600000: { day: [
+        ['2026-11-19', '10', '10', '10', '10', '100'],
+        ['2026-11-20', '10', '10', '10', '10', '100'],
+        ['2026-11-23', '10', '10', '10', '10', '100'],
+        ['2026-11-24', '10', '10', '10', '10', '100'],
+        ['2026-11-25', '10', '10', '10', '10', '100'],
+        ['2026-11-26', '10', '11', '11', '10', '200']
+      ] } } });
+    }
+  });
+  context.after(() => clearInterval(app.timer));
+  await app.scheduledTick();
+  assert.equal(app.snapshot().status, 'success');
+  assert.equal(app.snapshot().results.length, 1);
+  assert.equal(app.snapshot().push.status, 'not_configured');
+});
+
+test('盘中手动刷新不筛选，避免使用不完整成交量', async (context) => {
+  const app = createApplication({
+    env: {},
+    now: () => new Date('2026-11-26T02:00:00.000Z'),
+    fetchImpl: async () => responseWith({
+      data: { sh000001: { day: [['2026-11-26', '3000', '3001', '3002', '2999', '100']] } }
+    })
+  });
+  context.after(() => clearInterval(app.timer));
+  const result = await app.runPipeline({ push: false });
+  assert.equal(result.ok, true);
+  assert.equal(result.skipped, true);
+  assert.equal(app.snapshot().status, 'closed');
+  assert.equal(app.snapshot().results.length, 0);
+  assert.match(app.snapshot().error, /尚未收盘/);
+});
+
+test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
+  const app = createApplication({
+    env: {},
+    fetchImpl: async () => responseWith({ data: { sh600000: { day: [
+      ['2026-11-24', '10', '10.5', '10.6', '9.9', '1000'],
+      ['2026-11-25', '10.5', '11', '11.2', '10.4', '2000']
+    ] } } })
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  context.after(() => {
+    clearInterval(app.timer);
+    app.server.close();
+  });
+  const { port } = app.server.address();
+
+  const success = await fetch(`http://127.0.0.1:${port}/api/kline?code=600000`);
+  const payload = await success.json();
+  assert.equal(success.status, 200);
+  assert.equal(payload.klines.length, 2);
+  assert.equal(payload.klines[1].close, 11);
+
+  const rejected = await fetch(`http://127.0.0.1:${port}/api/kline?code=300001`);
+  assert.equal(rejected.status, 400);
+});
+
+test('定时推送在当日行情未生成时保持休市不推送', async (context) => {
+  const app = createApplication({
+    env: { FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
+    now: () => new Date('2026-11-26T09:45:00.000Z'),
+    fetchImpl: async () => responseWith({ data: { sh000001: { day: [['2026-11-25', '3000', '3001', '3002', '2999', '100']] } } })
+  });
+  context.after(() => clearInterval(app.timer));
+  await app.scheduledTick();
+  assert.equal(app.snapshot().status, 'closed');
+  assert.equal(app.snapshot().push.status, 'not_required');
+});

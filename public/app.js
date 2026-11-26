@@ -1,0 +1,287 @@
+'use strict';
+
+const elements = Object.fromEntries([
+  'clock', 'refresh-button', 'result-count', 'trade-date', 'screen-status',
+  'screen-detail', 'progress-wrap', 'progress-bar', 'push-status', 'push-detail',
+  'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
+  'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
+  'chart-status', 'chart-canvas', 'chart-close'
+].map((id) => [id, document.getElementById(id)]));
+
+let currentState = null;
+let pollTimer = null;
+
+const screenLabels = {
+  idle: ['等待筛选', '首次访问将自动开始'],
+  running: ['正在筛选', '正在获取并核对日K数据'],
+  success: ['筛选完成', '本次行情数据完整'],
+  error: ['执行失败', '请稍后重试'],
+  closed: ['今日休市', '不执行选股与飞书推送']
+};
+
+const pushLabels = {
+  not_run: '尚未推送',
+  pending: '等待定时推送',
+  sending: '正在推送',
+  sent: '已发送至飞书群',
+  failed: '飞书推送失败',
+  not_configured: '未配置，仅网页展示',
+  not_required: '休市不推送'
+};
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).format(new Date(value));
+}
+
+function formatVolume(value) {
+  if (value >= 100000000) return `${(value / 100000000).toFixed(2)} 亿手`;
+  if (value >= 10000) return `${(value / 10000).toFixed(2)} 万手`;
+  return `${Math.round(value).toLocaleString('zh-CN')} 手`;
+}
+
+function render(state) {
+  currentState = state;
+  const isRunning = state.status === 'running' || state.running;
+  const screen = screenLabels[state.status] || ['状态未知', '请刷新重试'];
+  elements['refresh-button'].disabled = isRunning;
+  elements['refresh-button'].classList.toggle('loading', isRunning);
+  elements['refresh-button'].querySelector('span').textContent = isRunning ? '正在筛选' : '立即筛选';
+  elements['result-count'].textContent = state.tradeDate ? state.results.length : '—';
+  elements['trade-date'].textContent = state.tradeDate ? `${state.tradeDate} 交易日` : '等待首次筛选';
+  elements['screen-status'].textContent = screen[0];
+  elements['screen-detail'].textContent = isRunning && state.candidates
+    ? `已核对 ${state.completed} / ${state.candidates} 只收涨股票`
+    : screen[1];
+  elements['progress-wrap'].hidden = !isRunning || !state.candidates;
+  elements['progress-bar'].style.width = state.candidates
+    ? `${Math.min(100, state.completed / state.candidates * 100)}%`
+    : '0%';
+  elements['push-status'].textContent = pushLabels[state.push.status] || '状态未知';
+  elements['push-detail'].textContent = state.push.configured
+    ? (state.push.updatedAt ? `最近处理 ${formatDateTime(state.push.updatedAt)}` : '群机器人已配置')
+    : '配置群机器人环境变量后自动启用';
+
+  elements['error-banner'].hidden = !state.error;
+  elements['error-banner'].textContent = state.error || '';
+  elements['updated-at'].textContent = formatDateTime(state.updatedAt);
+  elements['results-caption'].textContent = state.status === 'success'
+    ? `扫描 ${state.total} 只主板股票，按放量倍数从高到低排列`
+    : '按放量倍数从高到低排列';
+
+  const hasResults = state.results.length > 0;
+  elements['table-wrap'].hidden = !hasResults;
+  elements['empty-state'].hidden = hasResults;
+  if (hasResults) {
+    elements['results-body'].innerHTML = state.results.map((stock) => `
+      <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
+        <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
+        <td>${stock.close.toFixed(2)}</td>
+        <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
+        <td>${formatVolume(stock.volume)}</td>
+        <td>${formatVolume(stock.averageVolume)}</td>
+        <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
+      </tr>`).join('');
+  } else if (state.status === 'success') {
+    elements['empty-title'].textContent = '今日无入选股票';
+    elements['empty-copy'].textContent = '没有股票同时满足放量与收涨条件。';
+  } else if (state.status === 'closed') {
+    elements['empty-title'].textContent = '今日休市';
+    elements['empty-copy'].textContent = `最近交易日为 ${state.tradeDate || '未知'}，下个交易日将自动更新。`;
+  } else if (state.status === 'running') {
+    elements['empty-title'].textContent = '正在扫描沪深主板';
+    elements['empty-copy'].textContent = '行情核对需要一些时间，请保持页面打开。';
+  } else if (state.status === 'error') {
+    elements['empty-title'].textContent = '本次筛选未完成';
+    elements['empty-copy'].textContent = '为避免误导，不展示不完整的结果。';
+  }
+
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(loadStatus, isRunning ? 2000 : 30000);
+}
+
+async function loadStatus() {
+  try {
+    const response = await fetch('/api/status', { cache: 'no-store' });
+    if (!response.ok) throw new Error('状态获取失败');
+    const state = await response.json();
+    render(state);
+    if (state.status === 'idle' && !state.running) await requestRefresh();
+  } catch (error) {
+    elements['screen-status'].textContent = '连接失败';
+    elements['screen-detail'].textContent = '无法连接选股服务，请稍后重试';
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(loadStatus, 10000);
+  }
+}
+
+async function requestRefresh() {
+  if (currentState?.running) return;
+  elements['refresh-button'].disabled = true;
+  try {
+    const response = await fetch('/api/refresh', { method: 'POST' });
+    if (!response.ok) throw new Error('启动筛选失败');
+    await loadStatus();
+  } catch (error) {
+    elements['error-banner'].hidden = false;
+    elements['error-banner'].textContent = error.message;
+    elements['refresh-button'].disabled = false;
+  }
+}
+
+function updateClock() {
+  elements.clock.textContent = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).format(new Date());
+}
+
+const UP_COLOR = '#d94b43';
+const DOWN_COLOR = '#167a63';
+const GRID_COLOR = '#edf0ed';
+const AXIS_COLOR = '#8b9693';
+const MODAL = elements['chart-modal'];
+let chartRows = null;
+
+async function openChart(code, name) {
+  MODAL.hidden = false;
+  elements['chart-title'].textContent = `${name} ${code}`;
+  elements['chart-status'].textContent = '正在加载日K';
+  chartRows = null;
+  try {
+    const response = await fetch(`/api/kline?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || '日K获取失败');
+    chartRows = payload.klines;
+    elements['chart-status'].textContent = `最近 ${chartRows.length} 个交易日 · 不复权`;
+    drawChart(chartRows);
+  } catch (error) {
+    elements['chart-status'].textContent = error.message;
+    const canvas = elements['chart-canvas'];
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function closeChart() {
+  MODAL.hidden = true;
+}
+
+function drawChart(rows) {
+  const canvas = elements['chart-canvas'];
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!rows.length || width < 40 || height < 80) return;
+
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const left = 6;
+  const right = 54;
+  const top = 12;
+  const bottom = 20;
+  const plotWidth = width - left - right;
+  const usableHeight = height - top - bottom;
+  const volumeHeight = Math.max(34, usableHeight * 0.22);
+  const priceBottom = top + usableHeight - volumeHeight - 14;
+
+  let highest = Math.max(...rows.map((row) => row.high));
+  let lowest = Math.min(...rows.map((row) => row.low));
+  if (!Number.isFinite(highest) || !Number.isFinite(lowest)) return;
+  const padding = Math.max((highest - lowest) * 0.06, 0.01);
+  highest += padding;
+  lowest -= padding;
+  const maxVolume = Math.max(...rows.map((row) => row.volume)) || 1;
+
+  const step = plotWidth / rows.length;
+  const bodyWidth = Math.max(1.5, Math.min(10, step * 0.62));
+  const xOf = (index) => left + step * (index + 0.5);
+  const yOf = (value) => priceBottom - ((value - lowest) / (highest - lowest)) * (priceBottom - top);
+  const volumeY = (value) => top + usableHeight - (value / maxVolume) * volumeHeight;
+
+  ctx.font = '10px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.strokeStyle = GRID_COLOR;
+  ctx.lineWidth = 1;
+  for (let index = 0; index <= 4; index += 1) {
+    const value = highest - ((highest - lowest) / 4) * index;
+    const y = yOf(value);
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(left + plotWidth, y);
+    ctx.stroke();
+    ctx.fillStyle = AXIS_COLOR;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value.toFixed(2), left + plotWidth + 8, y);
+  }
+
+  rows.forEach((row, index) => {
+    const rising = row.close >= row.open;
+    const x = xOf(index);
+    ctx.strokeStyle = rising ? UP_COLOR : DOWN_COLOR;
+    ctx.fillStyle = rising ? UP_COLOR : DOWN_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(row.high));
+    ctx.lineTo(x, yOf(row.low));
+    ctx.stroke();
+    const bodyTop = yOf(Math.max(row.open, row.close));
+    const bodyBottom = yOf(Math.min(row.open, row.close));
+    ctx.fillRect(x - bodyWidth / 2, bodyTop, bodyWidth, Math.max(1, bodyBottom - bodyTop));
+
+    const volumeTop = volumeY(row.volume);
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(x - bodyWidth / 2, volumeTop, bodyWidth, top + usableHeight - volumeTop);
+    ctx.globalAlpha = 1;
+  });
+
+  ctx.fillStyle = AXIS_COLOR;
+  ctx.textBaseline = 'top';
+  [0, Math.floor(rows.length / 2), rows.length - 1].forEach((index, position) => {
+    ctx.textAlign = position === 0 ? 'left' : position === 2 ? 'right' : 'center';
+    const x = position === 0 ? left : position === 2 ? left + plotWidth : xOf(index);
+    ctx.fillText(rows[index].date, x, height - bottom + 6);
+  });
+}
+
+elements['results-body'].addEventListener('click', (event) => {
+  const row = event.target.closest('.stock-row');
+  if (row) openChart(row.dataset.code, row.dataset.name);
+});
+elements['chart-close'].addEventListener('click', closeChart);
+MODAL.addEventListener('click', (event) => {
+  if (event.target.dataset.chartClose) closeChart();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !MODAL.hidden) closeChart();
+});
+window.addEventListener('resize', () => {
+  if (!MODAL.hidden && chartRows) drawChart(chartRows);
+});
+
+elements['refresh-button'].addEventListener('click', requestRefresh);
+setInterval(updateClock, 1000);
+updateClock();
+loadStatus();

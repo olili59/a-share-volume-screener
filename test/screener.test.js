@@ -1,0 +1,101 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  evaluateKlines,
+  fetchDailyKlines,
+  isMainBoardStock,
+  isStStock,
+  screenMarket,
+  shanghaiDate,
+  shanghaiTime
+} = require('../screener');
+
+const dates = ['2026-11-19', '2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
+
+function makeKlines({ currentVolume = 200, currentClose = 11, previousClose = 10 } = {}) {
+  return dates.map((date, index) => {
+    const close = index === 4 ? previousClose : index === 5 ? currentClose : 10;
+    const volume = index === 5 ? currentVolume : 100;
+    return `${date},10,${close},11,9,${volume},100000,0,0,0,0`;
+  });
+}
+
+test('成交量恰好为前5日均量2倍且收涨时入选', () => {
+  const result = evaluateKlines(makeKlines(), '2026-11-26');
+  assert.equal(result.volumeRatio, 2);
+  assert.equal(result.averageVolume, 100);
+  assert.equal(result.changePercent, 10);
+});
+
+test('成交量不足2倍时不入选', () => {
+  assert.equal(evaluateKlines(makeKlines({ currentVolume: 199 }), '2026-11-26'), null);
+});
+
+test('收盘未上涨时不入选', () => {
+  assert.equal(evaluateKlines(makeKlines({ currentClose: 10 }), '2026-11-26'), null);
+});
+
+test('不足6根K线或最新日期不是当日时拒绝计算', () => {
+  assert.throws(() => evaluateKlines(makeKlines().slice(1), '2026-11-26'), /不完整/);
+  assert.throws(() => evaluateKlines(makeKlines(), '2026-11-27'), /不是2026-11-27/);
+});
+
+test('主板范围按代码判断，ST按名称单独识别', () => {
+  assert.equal(isMainBoardStock({ code: '600000', name: '*ST示例' }), true);
+  assert.equal(isMainBoardStock({ code: '002001', name: '示例' }), true);
+  assert.equal(isMainBoardStock({ code: '300001', name: '创业板' }), false);
+  assert.equal(isMainBoardStock({ code: '688001', name: '科创板' }), false);
+  assert.equal(isMainBoardStock({ code: '830001', name: '北交所' }), false);
+  assert.equal(isStStock('*ST示例'), true);
+  assert.equal(isStStock('ST示例'), true);
+  assert.equal(isStStock('S*ST示例'), true);
+  assert.equal(isStStock('贵州茅台'), false);
+});
+
+test('完整筛选只请求收涨股票的日K', async () => {
+  const requestedKlines = [];
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.includes('/getBoardRankList')) {
+      return { ok: true, json: async () => ({ data: { total: 4, rank_list: [
+        { code: 'sh600000', name: '上涨股票', zxj: '11', zdf: '10', lb: '2.6' },
+        { code: 'sz000001', name: '下跌股票', zxj: '9', zdf: '-10', lb: '3.1' },
+        { code: 'sh601111', name: '缩量上涨', zxj: '11', zdf: '1', lb: '1.1' },
+        { code: 'sh600519', name: '*ST测试', zxj: '11', zdf: '10', lb: '3.2' }
+      ] } }) };
+    }
+    requestedKlines.push(parsed.searchParams.get('param'));
+    return { ok: true, json: async () => ({ data: { sh600000: { day: makeKlines().map((line) => line.split(',')) } } }) };
+  };
+
+  const report = await screenMarket({ tradeDate: '2026-11-26', fetchImpl });
+  assert.deepEqual(requestedKlines, ['sh600000,day,,,6,']);
+  assert.equal(report.total, 4);
+  assert.equal(report.candidates, 1);
+  assert.equal(report.results[0].code, '600000');
+  assert.equal(report.results[0].name, '上涨股票');
+});
+
+test('日K序列按OHLCV解析，供图表使用', async () => {
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ data: { sh600000: { day: [
+    ['2026-11-24', '10.0', '10.5', '10.6', '9.9', '1000'],
+    ['2026-11-25', '10.5', '11.0', '11.2', '10.4', '2000']
+  ] } } }) });
+  const rows = await fetchDailyKlines('600000', { fetchImpl, limit: 60 });
+  assert.deepEqual(rows[1], {
+    date: '2026-11-25',
+    open: 10.5,
+    close: 11,
+    high: 11.2,
+    low: 10.4,
+    volume: 2000
+  });
+});
+
+test('北京时间日期与定时窗口不依赖服务器时区', () => {
+  const instant = new Date('2026-11-26T09:45:00.000Z');
+  assert.equal(shanghaiDate(instant), '2026-11-26');
+  assert.deepEqual(shanghaiTime(instant), { minutes: 1065, seconds: 0 });
+});

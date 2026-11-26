@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="筛选沪深主板中当日成交量达到前5日均量2倍且收涨的股票，每个交易日定时更新。">
+  <title>量能选股｜A股主板放量上涨</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="量能选股首页">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M8 29V19h5v10H8Zm10 0V11h5v18h-5Zm10 0V5h5v24h-5Z" fill="currentColor"/>
+      </svg>
+      <span>量能选股</span>
+      <span class="brand-tag">A股主板</span>
+    </a>
+    <div class="market-clock">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span>北京时间</span>
+      <strong id="clock">--:--:--</strong>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow">DAILY VOLUME SIGNAL</div>
+      <div class="hero-row">
+        <div>
+          <h1>找到真正放量的<br><em>上涨信号</em></h1>
+          <p class="hero-copy">每个交易日收盘后，扫描沪深主板，用统一的量价规则筛选值得进一步研究的股票。</p>
+        </div>
+        <div class="hero-action">
+          <button id="refresh-button" class="primary-button" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>立即筛选</span>
+          </button>
+          <span class="schedule-note">交易日 17:45 自动运行</span>
+        </div>
+      </div>
+      <div class="rule-strip">
+        <div class="rule-item"><span>01</span><div><strong>沪深主板</strong><small>剔除创业板、科创板、北交所及ST股票</small></div></div>
+        <div class="rule-item"><span>02</span><div><strong>成交量 ≥ 2.0×</strong><small>不低于此前5个交易日均量的2倍</small></div></div>
+        <div class="rule-item"><span>03</span><div><strong>当日收涨</strong><small>当日收盘价高于前一交易日</small></div></div>
+      </div>
+    </section>
+
+    <section class="dashboard" aria-live="polite">
+      <div class="summary-grid">
+        <article class="summary-card result-summary">
+          <div class="card-label">今日入选</div>
+          <div class="result-number"><strong id="result-count">—</strong><span>只</span></div>
+          <div class="trade-date" id="trade-date">等待首次筛选</div>
+        </article>
+        <article class="summary-card">
+          <div class="card-label">筛选状态</div>
+          <div class="status-title" id="screen-status">正在连接</div>
+          <div class="status-detail" id="screen-detail">获取最新任务状态</div>
+          <div class="progress-track" id="progress-wrap" hidden><div id="progress-bar"></div></div>
+        </article>
+        <article class="summary-card">
+          <div class="card-label">
+            <svg class="feishu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m7 14 4-6c0 3 2 5 6 5-3 0-5 1-6 4l-1-3H7Z" fill="currentColor"/></svg>
+            飞书群推送
+          </div>
+          <div class="status-title" id="push-status">检查配置</div>
+          <div class="status-detail" id="push-detail">仅显示配置状态，不公开密钥</div>
+        </article>
+      </div>
+
+      <div class="error-banner" id="error-banner" hidden></div>
+
+      <article class="results-card">
+        <div class="results-header">
+          <div>
+            <h2>筛选结果</h2>
+            <p id="results-caption">按放量倍数从高到低排列，点击个股查看日K</p>
+          </div>
+          <div class="last-updated">更新于 <span id="updated-at">—</span></div>
+        </div>
+        <div class="table-wrap" id="table-wrap" hidden>
+          <table>
+            <thead><tr>
+              <th>股票</th><th>收盘价</th><th>当日涨幅</th><th>当日成交量</th><th>前5日均量</th><th>放量倍数</th>
+            </tr></thead>
+            <tbody id="results-body"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><path d="M9 36V25m10 11V16m10 20V21m10 15V9M7 39h34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <h3 id="empty-title">准备开始筛选</h3>
+          <p id="empty-copy">点击“立即筛选”，获取最新交易日的选股结果。</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <p>数据来自公开行情接口，可能存在延迟或缺失。结果仅供量化研究，不构成任何投资建议。</p>
+    <span>沪深主板 · 不复权日K · 成交量单位：手</span>
+  </footer>
+
+  <div class="chart-modal" id="chart-modal" hidden>
+    <div class="chart-backdrop" data-chart-close="1"></div>
+    <div class="chart-dialog" role="dialog" aria-modal="true" aria-labelledby="chart-title">
+      <div class="chart-head">
+        <div>
+          <h3 id="chart-title">日K</h3>
+          <p id="chart-status">正在加载行情</p>
+        </div>
+        <button class="chart-close" id="chart-close" type="button" aria-label="关闭日K图">×</button>
+      </div>
+      <canvas id="chart-canvas"></canvas>
+      <p class="chart-tip">红涨绿跌 · 下方柱体为成交量 · 点击空白关闭</p>
+    </div>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
