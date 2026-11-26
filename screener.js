@@ -2,6 +2,7 @@
 
 const LIST_URL = 'https://proxy.finance.qq.com/cgi/cgi-bin/rank/hs/getBoardRankList';
 const KLINE_HOSTS = [
+  'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get',
   'https://ifzq.gtimg.cn/appstock/app/fqkline/get',
   'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get'
 ];
