@@ -75,6 +75,32 @@ function formatPercent(value) {
   return Number.isFinite(value) ? `${value.toFixed(2)}%` : '—';
 }
 
+function renderStockRow(stock) {
+  return `
+      <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
+        <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
+        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">${renderMovingAverages(stock)}</span></td>
+        <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
+        <td>${formatPercent(stock.turnoverRate)}</td>
+        <td>${formatVolume(stock.volume)}</td>
+        <td>${formatVolume(stock.averageVolume)}</td>
+        <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
+        <td><span class="cap-badge">${formatRatio(stock.turnoverToCapRatio)}</span></td>
+      </tr>`;
+}
+
+function renderResultGroups(results) {
+  const groups = new Map();
+  for (const stock of results) {
+    const sector = stock.industry || '其他';
+    if (!groups.has(sector)) groups.set(sector, []);
+    groups.get(sector).push(stock);
+  }
+  return [...groups.entries()].map(([sector, stocks]) => `
+      <tr class="sector-row"><td colspan="8">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
+      ${stocks.map(renderStockRow).join('')}`).join('');
+}
+
 function render(state) {
   currentState = state;
   const isRunning = state.status === 'running' || state.running;
@@ -101,24 +127,14 @@ function render(state) {
   elements['error-banner'].textContent = state.error || '';
   elements['updated-at'].textContent = formatDateTime(state.updatedAt);
   elements['results-caption'].textContent = state.status === 'success'
-    ? `扫描 ${state.total} 只主板股票，按成交额/前5日均市值从高到低排列`
-    : '按成交额/前5日均市值从高到低排列';
+    ? `扫描 ${state.total} 只主板股票，按成交额/前5日均市值从高到低排列，并按板块归类`
+    : '按成交额/前5日均市值从高到低排列，并按板块归类';
 
   const hasResults = state.results.length > 0;
   elements['table-wrap'].hidden = !hasResults;
   elements['empty-state'].hidden = hasResults;
   if (hasResults) {
-    elements['results-body'].innerHTML = state.results.map((stock) => `
-      <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
-        <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
-        <td class="price-cell"><span class="price-value">${stock.close.toFixed(2)}</span><span class="ma-line">${renderMovingAverages(stock)}</span></td>
-        <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
-        <td>${formatPercent(stock.turnoverRate)}</td>
-        <td>${formatVolume(stock.volume)}</td>
-        <td>${formatVolume(stock.averageVolume)}</td>
-        <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
-        <td><span class="cap-badge">${formatRatio(stock.turnoverToCapRatio)}</span></td>
-      </tr>`).join('');
+    elements['results-body'].innerHTML = renderResultGroups(state.results);
   } else if (state.status === 'success') {
     elements['empty-title'].textContent = '今日无入选股票';
     elements['empty-copy'].textContent = '没有股票同时满足放量、收涨、站上前5日均价且非连板的条件。';

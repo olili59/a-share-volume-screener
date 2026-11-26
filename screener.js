@@ -166,6 +166,34 @@ function hasLimitUpStreak(rows) {
   return false;
 }
 
+const INDUSTRY_URL = 'https://push2.eastmoney.com/api/qt/ulist.np/get';
+
+async function fetchIndustries(codes, options = {}) {
+  const { fetchImpl = fetch, signal } = options;
+  const industries = new Map();
+  const chunks = [];
+  for (let index = 0; index < codes.length; index += 50) {
+    chunks.push(codes.slice(index, index + 50));
+  }
+
+  for (const chunk of chunks) {
+    const query = new URLSearchParams({
+      secids: chunk.map((code) => `${code.startsWith('6') ? '1' : '0'}.${code}`).join(','),
+      fields: 'f12,f100'
+    });
+    const payload = await fetchJson(`${INDUSTRY_URL}?${query}`, { fetchImpl, signal, retries: 1 });
+    const diff = payload?.data?.diff;
+    const items = Array.isArray(diff) ? diff : Object.values(diff || {});
+    for (const item of items) {
+      if (item?.f12 && item?.f100 && item.f100 !== '-') {
+        industries.set(String(item.f12), String(item.f100));
+      }
+    }
+  }
+
+  return industries;
+}
+
 function evaluateKlines(klines, tradeDate) {
   if (!Array.isArray(klines) || klines.length < 6) {
     throw new Error('最近6个交易日行情不完整');
@@ -430,6 +458,7 @@ async function screenMarket(options = {}) {
 module.exports = {
   computeMovingAverages,
   evaluateKlines,
+  fetchIndustries,
   fetchDailyKlines,
   fetchJson,
   getLatestMarketDate,

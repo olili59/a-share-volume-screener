@@ -84,6 +84,8 @@ td { padding: 18px 20px; border-bottom: 1px solid #edf0ed; text-align: right; fo
 th:first-child, td:first-child { text-align: left; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #fbfcfa; }
+.sector-row td { padding: 11px 20px; color: var(--navy); background: #f4f7f2; font-size: 12px; font-weight: 700; text-align: left; }
+.sector-row td span { margin-left: 8px; color: var(--muted); font-size: 11px; font-weight: 500; }
 .stock-name { display: block; font-weight: 650; }
 .stock-code { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; letter-spacing: .05em; }
 .rise { color: var(--red); font-weight: 650; }

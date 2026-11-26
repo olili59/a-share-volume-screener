@@ -6,6 +6,7 @@ const path = require('node:path');
 const {
   computeMovingAverages,
   fetchDailyKlines,
+  fetchIndustries,
   getLatestMarketDate,
   isMainBoardStock,
   screenMarket,
@@ -37,6 +38,17 @@ async function withMovingAverages(results, fetchImpl) {
       return { ...stock, ma5: null, ma10: null, ma30: null, ma60: null };
     }
   }));
+}
+
+async function withIndustries(results, fetchImpl) {
+  if (results.length === 0) return results;
+  let industries = new Map();
+  try {
+    industries = await fetchIndustries(results.map((stock) => stock.code), { fetchImpl });
+  } catch (error) {
+    industries = new Map();
+  }
+  return results.map((stock) => ({ ...stock, industry: industries.get(stock.code) || null }));
 }
 
 function createApplication(options = {}) {
@@ -117,7 +129,8 @@ function createApplication(options = {}) {
             state.completed = progress.completed;
           }
         });
-        const results = await withMovingAverages(report.results, fetchImpl);
+        const averaged = await withMovingAverages(report.results, fetchImpl);
+        const results = await withIndustries(averaged, fetchImpl);
         state.status = 'success';
         state.tradeDate = report.tradeDate;
         state.results = results;

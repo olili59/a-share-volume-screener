@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   computeMovingAverages,
   evaluateKlines,
+  fetchIndustries,
   fetchDailyKlines,
   isMainBoardStock,
   isStStock,
@@ -169,6 +170,24 @@ test('按当日成交额与前5日均总市值之比从高到低排列', async (
   assert.ok(first.turnoverToCapRatio > second.turnoverToCapRatio);
   assert.equal(first.turnoverRate, 22.32);
   assert.equal(second.turnoverRate, 3.1);
+});
+
+test('行业板块批量查询映射股票代码', async () => {
+  const requested = [];
+  const fetchImpl = async (url) => {
+    requested.push(new URL(url).searchParams.get('secids'));
+    return {
+      ok: true,
+      json: async () => ({ data: { diff: [
+        { f12: '603887', f100: '建筑装饰' },
+        { f12: '600000', f100: '银行' }
+      ] } })
+    };
+  };
+  const industries = await fetchIndustries(['603887', '600000'], { fetchImpl });
+  assert.equal(requested[0], '1.603887,1.600000');
+  assert.equal(industries.get('603887'), '建筑装饰');
+  assert.equal(industries.get('600000'), '银行');
 });
 
 test('新浪日K通道解析JSONP并把成交量换成手', async () => {
