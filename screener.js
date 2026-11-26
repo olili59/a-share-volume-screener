@@ -486,6 +486,16 @@ async function screenMarket(options = {}) {
         : null;
       const amount = Number.isFinite(stock.amount) ? stock.amount : null;
       const ratioValid = Number.isFinite(amount) && Number.isFinite(averageMarketCap) && averageMarketCap > 0;
+      const turnoverToCapRatio = ratioValid ? amount / averageMarketCap : null;
+      const closeToAverageRatio = result.averageClose > 0 ? result.close / result.averageClose : null;
+      const score = Number.isFinite(turnoverToCapRatio)
+        && Number.isFinite(closeToAverageRatio)
+        && Number.isFinite(result.maxRisePercent)
+        ? 0.5 * turnoverToCapRatio
+          + 0.2 * result.volumeRatio
+          + 0.15 * closeToAverageRatio
+          + 0.15 * (result.maxRisePercent / 100)
+        : null;
       return {
         code: stock.code,
         name: stock.name,
@@ -493,10 +503,11 @@ async function screenMarket(options = {}) {
         amount,
         turnoverRate: Number.isFinite(stock.turnoverRate) ? stock.turnoverRate : null,
         averageMarketCap,
-        turnoverToCapRatio: ratioValid ? amount / averageMarketCap : null
+        turnoverToCapRatio,
+        score: score === null ? null : Number(score.toFixed(4))
       };
     })
-    .sort((a, b) => (b.turnoverToCapRatio ?? -1) - (a.turnoverToCapRatio ?? -1));
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
   return {
     tradeDate,

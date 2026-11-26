@@ -166,7 +166,7 @@ test('完整筛选只请求收涨股票的日K', async () => {
   assert.equal(report.results[0].maxRisePercent, 12);
 });
 
-test('按当日成交额与前5日均总市值之比从高到低排列', async () => {
+test('按综合分从高到低排列', async () => {
   const dayRows = longHistory().map((line) => line.split(','));
   const fetchImpl = async (url) => {
     const parsed = new URL(url);
@@ -189,6 +189,8 @@ test('按当日成交额与前5日均总市值之比从高到低排列', async (
   assert.ok(first.turnoverToCapRatio > second.turnoverToCapRatio);
   assert.equal(first.turnoverRate, 22.32);
   assert.equal(second.turnoverRate, 3.1);
+  assert.equal(first.score, 0.5831);
+  assert.ok(first.score > second.score);
 });
 
 test('行业板块批量查询映射股票代码', async () => {

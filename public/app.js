@@ -51,16 +51,6 @@ function formatDateTime(value) {
   }).format(new Date(value));
 }
 
-function formatVolume(value) {
-  if (value >= 100000000) return `${(value / 100000000).toFixed(2)} 亿手`;
-  if (value >= 10000) return `${(value / 10000).toFixed(2)} 万手`;
-  return `${Math.round(value).toLocaleString('zh-CN')} 手`;
-}
-
-function formatAverage(value) {
-  return Number.isFinite(value) ? value.toFixed(2) : '—';
-}
-
 function formatMultiple(value) {
   return Number.isFinite(value) ? `${value.toFixed(2)}×` : '—';
 }
@@ -78,15 +68,13 @@ function renderStockRow(stock) {
       <tr class="stock-row" data-code="${escapeHtml(stock.code)}" data-name="${escapeHtml(stock.name)}">
         <td><span class="stock-name">${escapeHtml(stock.name)}</span><span class="stock-code">${escapeHtml(stock.code)}</span></td>
         <td class="price-value">${stock.close.toFixed(2)}</td>
-        <td>${formatAverage(stock.averageClose)}</td>
-        <td>${formatMultiple(stock.close / stock.averageClose)}</td>
         <td class="rise">+${stock.changePercent.toFixed(2)}%</td>
         <td>${formatPercent(stock.turnoverRate)}</td>
-        <td>${formatVolume(stock.volume)}</td>
-        <td>${formatVolume(stock.averageVolume)}</td>
         <td><span class="ratio-badge">${stock.volumeRatio.toFixed(2)}×</span></td>
+        <td>${formatMultiple(stock.close / stock.averageClose)}</td>
         <td><span class="gain-badge">${formatPercent(stock.maxRisePercent)}</span></td>
         <td><span class="cap-badge">${formatRatio(stock.turnoverToCapRatio)}</span></td>
+        <td><span class="score-badge">${Number.isFinite(stock.score) ? stock.score.toFixed(3) : '—'}</span></td>
       </tr>`;
 }
 
@@ -98,7 +86,7 @@ function renderResultGroups(results) {
     groups.get(sector).push(stock);
   }
   return [...groups.entries()].map(([sector, stocks]) => `
-      <tr class="sector-row"><td colspan="11">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
+      <tr class="sector-row"><td colspan="9">${escapeHtml(sector)}<span>${stocks.length} 只</span></td></tr>
       ${stocks.map(renderStockRow).join('')}`).join('');
 }
 
@@ -128,8 +116,8 @@ function render(state) {
   elements['error-banner'].textContent = state.error || '';
   elements['updated-at'].textContent = formatDateTime(state.updatedAt);
   elements['results-caption'].textContent = state.status === 'success'
-    ? `扫描 ${state.total} 只主板股票，按成交额/前5日均市值从高到低排列，并按板块归类`
-    : '按成交额/前5日均市值从高到低排列，并按板块归类';
+    ? `扫描 ${state.total} 只主板股票，按综合分从高到低排列，并按板块归类`
+    : '按综合分从高到低排列，并按板块归类';
 
   const hasResults = state.results.length > 0;
   elements['table-wrap'].hidden = !hasResults;
