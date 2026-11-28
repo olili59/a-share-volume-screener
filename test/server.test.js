@@ -113,6 +113,22 @@ test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
   assert.equal(rejected.status, 400);
 });
 
+test('周六17:45不执行定时任务', async (context) => {
+  let requests = 0;
+  const app = createApplication({
+    env: { FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
+    now: () => new Date('2026-11-28T09:45:00.000Z'),
+    fetchImpl: async () => {
+      requests += 1;
+      return responseWith({ data: { sh000001: { day: [['2026-11-27', '3000', '3001', '3002', '2999', '100']] } } });
+    }
+  });
+  context.after(() => clearInterval(app.timer));
+  await app.scheduledTick();
+  assert.equal(app.snapshot().status, 'idle');
+  assert.equal(requests, 0);
+});
+
 test('定时推送在当日行情未生成时保持休市不推送', async (context) => {
   const app = createApplication({
     env: { FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },

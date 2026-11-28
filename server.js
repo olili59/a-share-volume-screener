@@ -41,6 +41,14 @@ async function withIndustries(results, fetchImpl) {
   return results.map((stock) => ({ ...stock, industry: industries.get(stock.code) || null }));
 }
 
+function isWeekendInShanghai(date) {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    weekday: 'short'
+  }).format(date);
+  return weekday === 'Sat' || weekday === 'Sun';
+}
+
 function createApplication(options = {}) {
   const env = options.env || process.env;
   const now = options.now || (() => new Date());
@@ -187,6 +195,7 @@ function createApplication(options = {}) {
     const currentTime = now();
     const date = shanghaiDate(currentTime);
     const { minutes } = shanghaiTime(currentTime);
+    if (isWeekendInShanghai(currentTime)) return;
     if (minutes < 17 * 60 + 45 || minutes >= 18 * 60 + 30) return;
     if (running) return;
     if (date === lastAttemptDate && state.status !== 'error') return;
