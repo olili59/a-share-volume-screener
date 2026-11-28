@@ -17,14 +17,14 @@ function formatRatio(value) {
   return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '—';
 }
 
-function createMessages(tradeDate, results, batchSize = 20) {
+function createMessages(tradeDate, results, batchSize = 20, previousCodes = null) {
   const batches = [];
   for (let index = 0; index < results.length; index += batchSize) {
     batches.push(results.slice(index, index + batchSize));
   }
   if (batches.length === 0) batches.push([]);
 
-  return batches.map((batch, index) => {
+  const messages = batches.map((batch, index) => {
     const lines = [
       `A股放量上涨选股｜${tradeDate}`,
       `共 ${results.length} 只符合：当日成交量 ≥ 前5日均量的2倍、当日收涨、收盘价高于前5个交易日均价、非连板，且前6至50个交易日内出现过连涨累计超10%。`,
@@ -42,6 +42,25 @@ function createMessages(tradeDate, results, batchSize = 20) {
     lines.push('数据来自公开行情，仅供研究，不构成投资建议。');
     return lines.join('\n');
   });
+
+  if (previousCodes && previousCodes.size > 0) {
+    const overlap = results.filter((stock) => previousCodes.has(stock.code));
+    if (overlap.length > 0) {
+      const lines = [
+        `与上一交易日重合｜${tradeDate}`,
+        `以下 ${overlap.length} 只股票上一交易日推送中也出现：`
+      ];
+      for (const stock of overlap) {
+        lines.push(
+          `${stock.code} ${stock.name}｜收盘 ${stock.close.toFixed(2)}｜涨幅 ${stock.changePercent.toFixed(2)}%｜量比 ${stock.volumeRatio.toFixed(2)}｜成交额/5日均市值 ${formatRatio(stock.turnoverToCapRatio)}`
+        );
+      }
+      lines.push('数据来自公开行情，仅供研究，不构成投资建议。');
+      messages.push(lines.join('\n'));
+    }
+  }
+
+  return messages;
 }
 
 async function sendReport(options) {
@@ -53,11 +72,12 @@ async function sendReport(options) {
     fetchImpl = fetch,
     now = () => new Date(),
     sentKeys = new Set(),
+    previousCodes = null,
     batchSize = 20
   } = options;
   if (!webhookUrl) return { sent: 0, skipped: 0, configured: false };
 
-  const messages = createMessages(tradeDate, results, batchSize);
+  const messages = createMessages(tradeDate, results, batchSize, previousCodes);
   let sent = 0;
   let skipped = 0;
 

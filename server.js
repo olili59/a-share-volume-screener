@@ -54,6 +54,7 @@ function createApplication(options = {}) {
   const now = options.now || (() => new Date());
   const fetchImpl = options.fetchImpl || fetch;
   const sentKeys = new Set();
+  let lastPush = { date: null, codes: new Set() };
   let running = null;
   let lastAttemptDate = null;
   let nextRetryAt = 0;
@@ -159,6 +160,7 @@ function createApplication(options = {}) {
 
         phase = 'push';
         state.push.status = 'sending';
+        const previousCodes = lastPush.date && lastPush.date < report.tradeDate ? lastPush.codes : null;
         const delivery = await sendReport({
           tradeDate: report.tradeDate,
           results: report.results,
@@ -166,8 +168,13 @@ function createApplication(options = {}) {
           secret: env.FEISHU_SIGN,
           fetchImpl,
           now,
-          sentKeys
+          sentKeys,
+          previousCodes
         });
+        lastPush = {
+          date: report.tradeDate,
+          codes: new Set(report.results.map((stock) => stock.code))
+        };
         state.push.status = 'sent';
         state.push.updatedAt = now().toISOString();
         state.push.batches = delivery.sent + delivery.skipped;

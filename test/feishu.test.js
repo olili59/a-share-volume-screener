@@ -24,6 +24,17 @@ test('飞书消息按20只分批，空结果也有通知', () => {
   assert.match(createMessages('2026-11-26', [])[0], /今日无符合条件/);
 });
 
+test('与上一交易日重合的股票单独成一条消息', () => {
+  const list = stocks(3);
+  const previous = new Set([list[0].code, '600099']);
+  const messages = createMessages('2026-11-26', list, 20, previous);
+  assert.equal(messages.length, 2);
+  assert.match(messages[1], /与上一交易日重合/);
+  assert.match(messages[1], new RegExp(list[0].code));
+  assert.doesNotMatch(messages[1], new RegExp(list[1].code));
+  assert.equal(createMessages('2026-11-26', list, 20, new Set(['600099'])).length, 1);
+});
+
 test('加签使用秒级时间戳并发送签名', async () => {
   let requestBody;
   const fetchImpl = async (url, options) => {
