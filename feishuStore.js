@@ -18,6 +18,8 @@ const FIELDS = {
   daily: '日K',
   weekly: '周K',
   segments: '连涨区间',
+  dailyImage: '日K图',
+  weeklyImage: '周K图',
   savedAt: '存档时间'
 };
 
@@ -111,6 +113,23 @@ function createFeishuStore(options) {
     }
   }
 
+  async function uploadImage(buffer, fileName) {
+    const form = new FormData();
+    form.append('file_name', fileName);
+    form.append('parent_type', 'bitable_image');
+    form.append('parent_node', appToken);
+    form.append('size', String(buffer.length));
+    form.append('file', new Blob([buffer], { type: 'image/png' }), fileName);
+    const response = await fetchImpl(`${host}/open-apis/drive/v1/medias/upload_all`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await tenantToken()}` },
+      body: form
+    });
+    const payload = await response.json();
+    if (payload.code !== 0) throw new Error(`飞书图片上传失败：${payload.msg || payload.code}`);
+    return payload.data.file_token;
+  }
+
   async function save(record) {
     const date = String(record?.tradeDate || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('交易日期格式不合法');
@@ -118,9 +137,23 @@ function createFeishuStore(options) {
 
     const results = Array.isArray(record.results) ? record.results : [];
     const klines = record.klines || {};
-    const rows = results.map((stock) => {
+    const images = record.images || {};
+    const rows = [];
+    for (const stock of results) {
       const kline = klines[stock.code] || null;
-      return {
+      const image = images[stock.code] || null;
+      const dailyImage = [];
+      const weeklyImage = [];
+      for (const [key, target] of [['daily', dailyImage], ['weekly', weeklyImage]]) {
+        if (!image || !image[key]) continue;
+        try {
+          const token = await uploadImage(image[key].buffer, image[key].fileName);
+          target.push({ file_token: token });
+        } catch (error) {
+          console.error(`[存档] ${stock.code} ${key} 图片上传失败：${error.message}`);
+        }
+      }
+      rows.push({
         fields: {
           [FIELDS.date]: date,
           [FIELDS.code]: text(stock.code),
@@ -139,10 +172,12 @@ function createFeishuStore(options) {
           [FIELDS.daily]: JSON.stringify(kline?.daily || []),
           [FIELDS.weekly]: JSON.stringify(kline?.weekly || []),
           [FIELDS.segments]: JSON.stringify(kline?.segments || []),
+          [FIELDS.dailyImage]: dailyImage,
+          [FIELDS.weeklyImage]: weeklyImage,
           [FIELDS.savedAt]: text(record.savedAt)
         }
-      };
-    });
+      });
+    }
 
     for (let index = 0; index < rows.length; index += 100) {
       await request(`${recordsUrl}/batch_create`, {
@@ -206,7 +241,7 @@ function createFeishuStore(options) {
     return [...dates].sort().reverse();
   }
 
-  return { save, read, list };
+  return { save, read, list, supportsImages: true };
 }
 
 module.exports = { createFeishuStore };

@@ -18,6 +18,7 @@ const {
 const { sendReport } = require('./feishu');
 const { createStore } = require('./store');
 const { createFeishuStore } = require('./feishuStore');
+const { createChartImages } = require('./chartImage');
 
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -138,14 +139,28 @@ function createApplication(options = {}) {
   async function archiveSnapshot(report, results) {
     try {
       const klines = await collectKlines(report.results, fetchImpl);
-      await store.save({
+      const record = {
         tradeDate: report.tradeDate,
         savedAt: now().toISOString(),
         total: report.total,
         candidates: report.candidates,
         results,
         klines
-      });
+      };
+      if (store.supportsImages) {
+        record.images = {};
+        for (const stock of results) {
+          const kline = klines[stock.code];
+          if (!kline) continue;
+          record.images[stock.code] = createChartImages({
+            code: stock.code,
+            daily: kline.daily,
+            weekly: kline.weekly,
+            segments: kline.segments
+          });
+        }
+      }
+      await store.save(record);
       console.log(`[存档] ${report.tradeDate} 已保存${results.length}只结果及K线`);
     } catch (error) {
       console.error(`[存档失败] ${error.message}`);
