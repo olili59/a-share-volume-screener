@@ -84,7 +84,7 @@ function createApplication(options = {}) {
     };
   }
 
-  async function runPipeline({ push = false, force = false } = {}) {
+  async function runPipeline({ push = false, manual = false } = {}) {
     if (running) return running;
 
     const task = (async () => {
@@ -106,19 +106,25 @@ function createApplication(options = {}) {
         const today = shanghaiDate(now());
         const latestMarketDate = await getLatestMarketDate({ fetchImpl });
         const { minutes } = shanghaiTime(now());
-        const closedToday = latestMarketDate === today && minutes >= 15 * 60 + 5;
-        if (!closedToday && !force) {
+        const intraday = latestMarketDate === today && minutes < 15 * 60 + 5;
+        if (intraday) {
           state.status = 'closed';
-          state.tradeDate = latestMarketDate === today ? today : latestMarketDate;
+          state.tradeDate = today;
           state.updatedAt = now().toISOString();
           state.push.status = 'not_required';
-          state.error = latestMarketDate === today
-            ? '当日行情尚未收盘，收盘后自动筛选，避免使用盘中不完整成交量'
-            : `最近完成交易日为 ${latestMarketDate}，今日暂无收盘行情`;
+          state.error = '当日行情尚未收盘，收盘后自动筛选，避免使用盘中不完整成交量';
+          return { ok: true, skipped: true, tradeDate: state.tradeDate };
+        }
+        if (!manual && latestMarketDate !== today) {
+          state.status = 'closed';
+          state.tradeDate = latestMarketDate;
+          state.updatedAt = now().toISOString();
+          state.push.status = 'not_required';
+          state.error = `最近完成交易日为 ${latestMarketDate}，今日暂无收盘行情`;
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
 
-        const tradeDate = closedToday ? today : latestMarketDate;
+        const tradeDate = latestMarketDate;
         phase = 'screen';
         const report = await screenMarket({
           tradeDate,
@@ -142,7 +148,7 @@ function createApplication(options = {}) {
           state.push.status = state.push.configured ? 'pending' : 'not_configured';
           return { ok: true, ...report };
         }
-        if (!force && minutes >= 18 * 60) {
+        if (!manual && minutes >= 18 * 60) {
           throw new Error('18:00前未完成筛选，本次不推送');
         }
         if (!env.FEISHU_WEBHOOK_URL) {
@@ -220,12 +226,12 @@ function createApplication(options = {}) {
         return json(response, 200, snapshot());
       }
       if (request.method === 'POST' && url.pathname === '/api/refresh') {
-        if (!running) void runPipeline({ push: false });
+        if (!running) void runPipeline({ push: false, manual: true });
         return json(response, 202, { accepted: true });
       }
       if (request.method === 'POST' && url.pathname === '/api/push') {
         if (running) return json(response, 409, { error: '任务正在运行，请稍后重试' });
-        void runPipeline({ push: true, force: true });
+        void runPipeline({ push: true, manual: true });
         return json(response, 202, { accepted: true });
       }
       if (request.method === 'GET' && url.pathname === '/api/kline') {
