@@ -86,6 +86,45 @@ test('盘中手动刷新不筛选，避免使用不完整成交量', async (cont
   assert.match(app.snapshot().error, /尚未收盘/);
 });
 
+test('休市日手动筛选按最近交易日执行', async (context) => {
+  const app = createApplication({
+    env: {},
+    now: () => new Date('2026-11-28T10:00:00.000Z'),
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.searchParams.get('param') === 'sh000001,day,,,1,') {
+        return responseWith({ data: { sh000001: { day: [['2026-11-26', '3000', '3001', '3002', '2999', '100']] } } });
+      }
+      if (parsed.pathname.includes('/getBoardRankList')) {
+        return responseWith({ data: { total: 1, rank_list: [
+          { code: 'sh600000', name: '测试股票', zxj: '11', zdf: '10' }
+        ] } });
+      }
+      const history = Array.from({ length: 54 }, (_, index) => [
+        `hist-${index}`, '10',
+        String(index === 31 ? '10.8' : index === 32 ? '11.2' : '10'),
+        '11', '9', '100'
+      ]);
+      history.push(
+        ['2026-11-19', '10', '10', '10', '10', '100'],
+        ['2026-11-20', '10', '10', '10', '10', '100'],
+        ['2026-11-23', '10', '10', '10', '10', '100'],
+        ['2026-11-24', '10', '10', '10', '10', '100'],
+        ['2026-11-25', '10', '10', '10', '10', '100'],
+        ['2026-11-26', '10', '11', '11', '10', '200']
+      );
+      return responseWith({ data: { sh600000: { day: history } } });
+    }
+  });
+  context.after(() => clearInterval(app.timer));
+  const result = await app.runPipeline({ push: false, manual: true });
+  assert.equal(result.ok, true);
+  assert.equal(result.skipped, undefined);
+  assert.equal(app.snapshot().status, 'success');
+  assert.equal(app.snapshot().tradeDate, '2026-11-26');
+  assert.equal(app.snapshot().results.length, 1);
+});
+
 test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
   const app = createApplication({
     env: {},
