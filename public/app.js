@@ -5,7 +5,8 @@ const elements = Object.fromEntries([
   'screen-detail', 'progress-wrap', 'progress-bar', 'push-status', 'push-detail',
   'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
   'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
-  'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close', 'copy-codes'
+  'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close', 'copy-codes',
+  'push-button'
 ].map((id) => [id, document.getElementById(id)]));
 
 let currentState = null;
@@ -192,6 +193,24 @@ async function requestRefresh() {
     elements['error-banner'].hidden = false;
     elements['error-banner'].textContent = error.message;
     elements['refresh-button'].disabled = false;
+  }
+}
+
+async function requestPush() {
+  if (currentState?.running) return;
+  if (!window.confirm('将立即重新筛选并推送最新交易日结果到飞书群，确认发送？')) return;
+  const button = elements['push-button'];
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/push', { method: 'POST' });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || '启动推送失败');
+    await loadStatus();
+  } catch (error) {
+    elements['error-banner'].hidden = false;
+    elements['error-banner'].textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -407,6 +426,7 @@ window.addEventListener('resize', () => {
 });
 
 elements['refresh-button'].addEventListener('click', requestRefresh);
+elements['push-button'].addEventListener('click', requestPush);
 elements['copy-codes'].addEventListener('click', copyAllCodes);
 setInterval(updateClock, 1000);
 updateClock();

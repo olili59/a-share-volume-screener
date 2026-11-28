@@ -475,7 +475,8 @@ async function screenMarket(options = {}) {
 
   const failures = outcomes.filter((outcome) => outcome.error);
   if (failures.length > 0) {
-    throw new Error(`行情数据不完整：${failures.length}只候选股票获取失败，已取消本次推送`);
+    const samples = failures.slice(0, 5).map(({ stock, error }) => `${stock.code}${error?.message ? `(${error.message})` : ''}`);
+    console.error(`[行情缺失] ${failures.length}只候选无法判定，已跳过：${samples.join('、')}${failures.length > 5 ? ' 等' : ''}`);
   }
 
   const results = outcomes
@@ -513,6 +514,7 @@ async function screenMarket(options = {}) {
     tradeDate,
     total: stocks.length,
     candidates: candidates.length,
+    failed: failures.length,
     results
   };
 }

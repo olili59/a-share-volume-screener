@@ -76,7 +76,7 @@ function createApplication(options = {}) {
     };
   }
 
-  async function runPipeline({ push = false } = {}) {
+  async function runPipeline({ push = false, force = false } = {}) {
     if (running) return running;
 
     const task = (async () => {
@@ -97,8 +97,9 @@ function createApplication(options = {}) {
       try {
         const today = shanghaiDate(now());
         const latestMarketDate = await getLatestMarketDate({ fetchImpl });
-        const closedToday = latestMarketDate === today && shanghaiTime(now()).minutes >= 15 * 60 + 5;
-        if (!closedToday) {
+        const { minutes } = shanghaiTime(now());
+        const closedToday = latestMarketDate === today && minutes >= 15 * 60 + 5;
+        if (!closedToday && !force) {
           state.status = 'closed';
           state.tradeDate = latestMarketDate === today ? today : latestMarketDate;
           state.updatedAt = now().toISOString();
@@ -109,9 +110,10 @@ function createApplication(options = {}) {
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
 
+        const tradeDate = closedToday ? today : latestMarketDate;
         phase = 'screen';
         const report = await screenMarket({
-          tradeDate: today,
+          tradeDate,
           fetchImpl,
           onProgress: (progress) => {
             state.total = progress.total;
@@ -132,7 +134,7 @@ function createApplication(options = {}) {
           state.push.status = state.push.configured ? 'pending' : 'not_configured';
           return { ok: true, ...report };
         }
-        if (shanghaiTime(now()).minutes >= 18 * 60) {
+        if (!force && minutes >= 18 * 60) {
           throw new Error('18:00前未完成筛选，本次不推送');
         }
         if (!env.FEISHU_WEBHOOK_URL) {
@@ -155,6 +157,8 @@ function createApplication(options = {}) {
         state.push.status = 'sent';
         state.push.updatedAt = now().toISOString();
         state.push.batches = delivery.sent + delivery.skipped;
+        console.log(`[推送] ${report.tradeDate} 入选${report.results.length}只，发送${delivery.sent}批，跳过重复${delivery.skipped}批`);
+        if (report.failed > 0) console.error(`[推送] ${report.failed}只候选行情缺失，未纳入本次结果`);
         return { ok: true, ...report, push: 'sent' };
       } catch (error) {
         state.status = 'error';
@@ -166,6 +170,7 @@ function createApplication(options = {}) {
           state.results = [];
           state.push.status = 'not_run';
         }
+        console.error(`[流程失败] ${phase} ${state.error}`);
         return { ok: false, error: state.error };
       }
     })();
@@ -182,14 +187,18 @@ function createApplication(options = {}) {
     const currentTime = now();
     const date = shanghaiDate(currentTime);
     const { minutes } = shanghaiTime(currentTime);
-    if (minutes < 17 * 60 + 45 || minutes >= 17 * 60 + 56) return;
+    if (minutes < 17 * 60 + 45 || minutes >= 18 * 60 + 30) return;
     if (running) return;
     if (date === lastAttemptDate && state.status !== 'error') return;
     if (state.status === 'error' && currentTime.getTime() < nextRetryAt) return;
 
     lastAttemptDate = date;
+    console.log(`[定时任务] ${date} 开始筛选并推送`);
     const result = await runPipeline({ push: true });
-    if (!result.ok) nextRetryAt = currentTime.getTime() + 5 * 60 * 1000;
+    if (!result.ok) {
+      nextRetryAt = currentTime.getTime() + 5 * 60 * 1000;
+      console.error(`[定时任务] 失败，5分钟后重试`);
+    }
   }
 
   const server = http.createServer(async (request, response) => {
@@ -203,6 +212,11 @@ function createApplication(options = {}) {
       }
       if (request.method === 'POST' && url.pathname === '/api/refresh') {
         if (!running) void runPipeline({ push: false });
+        return json(response, 202, { accepted: true });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/push') {
+        if (running) return json(response, 409, { error: '任务正在运行，请稍后重试' });
+        void runPipeline({ push: true, force: true });
         return json(response, 202, { accepted: true });
       }
       if (request.method === 'GET' && url.pathname === '/api/kline') {

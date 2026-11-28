@@ -51,6 +51,9 @@ h1 em { color: var(--red); font-style: normal; }
 .primary-button svg { width: 19px; height: 19px; }
 .primary-button.loading svg { animation: spin 1s linear infinite; }
 .schedule-note { color: var(--muted); font-size: 11px; }
+.secondary-button { padding: 11px 20px; color: var(--navy); background: #fff; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: .15s ease; }
+.secondary-button:hover:not(:disabled) { border-color: var(--navy); }
+.secondary-button:disabled { opacity: .6; cursor: wait; }
 .rule-strip { margin-top: 52px; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.55); }
 .rule-item { min-width: 0; padding: 20px 18px; display: flex; align-items: center; gap: 12px; }
 .rule-item + .rule-item { border-left: 1px solid var(--line); }
