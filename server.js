@@ -17,6 +17,7 @@ const {
 } = require('./screener');
 const { sendReport } = require('./feishu');
 const { createStore } = require('./store');
+const { createFeishuStore } = require('./feishuStore');
 
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -69,12 +70,26 @@ async function collectKlines(results, fetchImpl) {
   return klines;
 }
 
+function createArchiveStore(env, dataDir) {
+  const appSecret = env.FEISHU_APP_CRED || env.FEISHU_APP_SECRET;
+  const appToken = env.FEISHU_BASE_ID || env.FEISHU_BITABLE_APP_TOKEN;
+  if (env.FEISHU_APP_ID && appSecret && appToken && env.FEISHU_BITABLE_TABLE_ID) {
+    return createFeishuStore({
+      appId: env.FEISHU_APP_ID,
+      appSecret,
+      appToken,
+      tableId: env.FEISHU_BITABLE_TABLE_ID
+    });
+  }
+  return createStore(dataDir);
+}
+
 function createApplication(options = {}) {
   const env = options.env || process.env;
   const now = options.now || (() => new Date());
   const fetchImpl = options.fetchImpl || fetch;
   const sentKeys = new Set();
-  const store = options.store || createStore(options.dataDir || path.join(__dirname, 'data'));
+  const store = options.store || createArchiveStore(env, options.dataDir || path.join(__dirname, 'data'));
   let lastPush = { date: null, codes: new Set() };
   let running = null;
   let lastAttemptDate = null;
