@@ -9,12 +9,14 @@ const {
   findConsecutiveRiseSegments,
   getLatestMarketDate,
   isMainBoardStock,
+  mapWithConcurrency,
   screenMarket,
   shanghaiDate,
   shanghaiTime,
   toWeeklyKlines
 } = require('./screener');
 const { sendReport } = require('./feishu');
+const { createStore } = require('./store');
 
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -49,11 +51,30 @@ function isWeekendInShanghai(date) {
   return weekday === 'Sat' || weekday === 'Sun';
 }
 
+async function collectKlines(results, fetchImpl) {
+  const klines = {};
+  await mapWithConcurrency(results, 3, async (stock) => {
+    try {
+      const daily = await fetchDailyKlines(stock.code, { fetchImpl, limit: 320 });
+      const recent = daily.slice(-60);
+      klines[stock.code] = {
+        daily: recent,
+        weekly: toWeeklyKlines(daily).slice(-60),
+        segments: findConsecutiveRiseSegments(recent)
+      };
+    } catch (error) {
+      klines[stock.code] = null;
+    }
+  }, 120);
+  return klines;
+}
+
 function createApplication(options = {}) {
   const env = options.env || process.env;
   const now = options.now || (() => new Date());
   const fetchImpl = options.fetchImpl || fetch;
   const sentKeys = new Set();
+  const store = options.store || createStore(options.dataDir || path.join(__dirname, 'data'));
   let lastPush = { date: null, codes: new Set() };
   let running = null;
   let lastAttemptDate = null;
@@ -83,6 +104,37 @@ function createApplication(options = {}) {
       serverTime: now().toISOString(),
       running: Boolean(running)
     };
+  }
+
+  async function resolvePreviousCodes(tradeDate) {
+    if (lastPush.date && lastPush.date < tradeDate) return lastPush.codes;
+    if (lastPush.date === tradeDate) return null;
+    try {
+      const dates = await store.list();
+      const previous = dates.find((date) => date < tradeDate);
+      if (!previous) return null;
+      const record = await store.read(previous);
+      return new Set((record.results || []).map((stock) => stock.code));
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function archiveSnapshot(report, results) {
+    try {
+      const klines = await collectKlines(report.results, fetchImpl);
+      await store.save({
+        tradeDate: report.tradeDate,
+        savedAt: now().toISOString(),
+        total: report.total,
+        candidates: report.candidates,
+        results,
+        klines
+      });
+      console.log(`[存档] ${report.tradeDate} 已保存${results.length}只结果及K线`);
+    } catch (error) {
+      console.error(`[存档失败] ${error.message}`);
+    }
   }
 
   async function runPipeline({ push = false, manual = false } = {}) {
@@ -160,7 +212,7 @@ function createApplication(options = {}) {
 
         phase = 'push';
         state.push.status = 'sending';
-        const previousCodes = lastPush.date && lastPush.date < report.tradeDate ? lastPush.codes : null;
+        const previousCodes = await resolvePreviousCodes(report.tradeDate);
         const delivery = await sendReport({
           tradeDate: report.tradeDate,
           results: report.results,
@@ -180,6 +232,7 @@ function createApplication(options = {}) {
         state.push.batches = delivery.sent + delivery.skipped;
         console.log(`[推送] ${report.tradeDate} 入选${report.results.length}只，发送${delivery.sent}批，跳过重复${delivery.skipped}批`);
         if (report.failed > 0) console.error(`[推送] ${report.failed}只候选行情缺失，未纳入本次结果`);
+        await archiveSnapshot(report, results);
         return { ok: true, ...report, push: 'sent' };
       } catch (error) {
         state.status = 'error';
@@ -240,6 +293,16 @@ function createApplication(options = {}) {
         if (running) return json(response, 409, { error: '任务正在运行，请稍后重试' });
         void runPipeline({ push: true, manual: true });
         return json(response, 202, { accepted: true });
+      }
+      if (request.method === 'GET' && url.pathname === '/api/history') {
+        const date = url.searchParams.get('date');
+        try {
+          if (date) return json(response, 200, await store.read(date));
+          return json(response, 200, { dates: await store.list() });
+        } catch (error) {
+          if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
+          return json(response, 400, { error: error.message });
+        }
       }
       if (request.method === 'GET' && url.pathname === '/api/kline') {
         const code = String(url.searchParams.get('code') || '');

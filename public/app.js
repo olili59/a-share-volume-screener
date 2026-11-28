@@ -6,12 +6,14 @@ const elements = Object.fromEntries([
   'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
   'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
   'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close', 'copy-codes',
-  'push-button'
+  'push-button', 'history-select'
 ].map((id) => [id, document.getElementById(id)]));
 
 let currentState = null;
 let pollTimer = null;
 let copyTimer = null;
+let historyMode = false;
+let historySnapshot = null;
 
 async function copyAllCodes() {
   const codes = (currentState?.results || []).map((stock) => stock.code);
@@ -40,7 +42,8 @@ const screenLabels = {
   running: ['正在筛选', '正在获取并核对日K数据'],
   success: ['筛选完成', '本次行情数据完整'],
   error: ['执行失败', '请稍后重试'],
-  closed: ['今日休市', '不执行选股与飞书推送']
+  closed: ['今日休市', '不执行选股与飞书推送'],
+  history: ['历史存档', '展示已保存的推送数据']
 };
 
 const pushLabels = {
@@ -139,9 +142,11 @@ function render(state) {
   elements['error-banner'].hidden = !state.error;
   elements['error-banner'].textContent = state.error || '';
   elements['updated-at'].textContent = formatDateTime(state.updatedAt);
-  elements['results-caption'].textContent = state.status === 'success'
-    ? `扫描 ${state.total} 只主板股票，按综合分从高到低排列，并按板块归类`
-    : '按综合分从高到低排列，并按板块归类';
+  elements['results-caption'].textContent = state.status === 'history'
+    ? `历史存档 ${state.tradeDate}，共 ${state.results.length} 只，按综合分从高到低排列`
+    : state.status === 'success'
+      ? `扫描 ${state.total} 只主板股票，按综合分从高到低排列，并按板块归类`
+      : '按综合分从高到低排列，并按板块归类';
 
   const hasResults = state.results.length > 0;
   elements['table-wrap'].hidden = !hasResults;
@@ -164,10 +169,63 @@ function render(state) {
   }
 
   clearTimeout(pollTimer);
+  if (historyMode) return;
   pollTimer = setTimeout(loadStatus, isRunning ? 2000 : 30000);
 }
 
+async function loadHistoryDates() {
+  try {
+    const response = await fetch('/api/history', { cache: 'no-store' });
+    if (!response.ok) return;
+    const payload = await response.json();
+    const select = elements['history-select'];
+    const current = select.value;
+    select.innerHTML = '<option value="">实时</option>'
+      + (payload.dates || []).map((date) => `<option value="${date}">${date}</option>`).join('');
+    select.value = current;
+  } catch (error) {
+    // 历史列表加载失败不影响实时视图
+  }
+}
+
+async function loadHistory(date) {
+  if (!date) {
+    historyMode = false;
+    historySnapshot = null;
+    await loadStatus();
+    return;
+  }
+  try {
+    const response = await fetch(`/api/history?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || '存档读取失败');
+    historySnapshot = payload;
+    historyMode = true;
+    clearTimeout(pollTimer);
+    render({
+      status: 'history',
+      tradeDate: payload.tradeDate,
+      updatedAt: payload.savedAt || null,
+      results: payload.results || [],
+      total: payload.total || 0,
+      candidates: payload.candidates || 0,
+      completed: payload.candidates || 0,
+      error: null,
+      push: {
+        configured: true,
+        status: 'sent',
+        updatedAt: payload.savedAt || null,
+        batches: 0
+      }
+    });
+  } catch (error) {
+    elements['error-banner'].hidden = false;
+    elements['error-banner'].textContent = error.message;
+  }
+}
+
 async function loadStatus() {
+  if (historyMode) return;
   try {
     const response = await fetch('/api/status', { cache: 'no-store' });
     if (!response.ok) throw new Error('状态获取失败');
@@ -184,6 +242,9 @@ async function loadStatus() {
 
 async function requestRefresh() {
   if (currentState?.running) return;
+  historyMode = false;
+  historySnapshot = null;
+  elements['history-select'].value = '';
   elements['refresh-button'].disabled = true;
   try {
     const response = await fetch('/api/refresh', { method: 'POST' });
@@ -199,6 +260,9 @@ async function requestRefresh() {
 async function requestPush() {
   if (currentState?.running) return;
   if (!window.confirm('将立即重新筛选并推送最新交易日结果到飞书群，确认发送？')) return;
+  historyMode = false;
+  historySnapshot = null;
+  elements['history-select'].value = '';
   const button = elements['push-button'];
   button.disabled = true;
   try {
@@ -246,6 +310,16 @@ async function openChart(code, name) {
   chartRows = null;
   chartWeekly = null;
   chartSegments = [];
+  const stored = historyMode ? historySnapshot?.klines?.[code] : null;
+  if (stored && Array.isArray(stored.daily) && stored.daily.length > 0) {
+    chartRows = stored.daily;
+    chartWeekly = Array.isArray(stored.weekly) ? stored.weekly : [];
+    chartSegments = Array.isArray(stored.segments) ? stored.segments : [];
+    elements['chart-status'].textContent = `存档日K ${chartRows.length} 日 · 周K ${chartWeekly.length} 周 · 不复权`;
+    drawChart(elements['chart-canvas'], chartRows, chartSegments);
+    drawChart(elements['chart-canvas-weekly'], chartWeekly, []);
+    return;
+  }
   try {
     const response = await fetch(`/api/kline?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
     const payload = await response.json();
@@ -427,7 +501,11 @@ window.addEventListener('resize', () => {
 
 elements['refresh-button'].addEventListener('click', requestRefresh);
 elements['push-button'].addEventListener('click', requestPush);
+elements['history-select'].addEventListener('change', (event) => {
+  void loadHistory(event.target.value);
+});
 elements['copy-codes'].addEventListener('click', copyAllCodes);
 setInterval(updateClock, 1000);
 updateClock();
 loadStatus();
+loadHistoryDates();
