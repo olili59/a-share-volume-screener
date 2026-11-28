@@ -19,6 +19,7 @@ const { sendReport } = require('./feishu');
 const { createStore } = require('./store');
 const { createFeishuStore } = require('./feishuStore');
 const { createChartImages } = require('./chartImage');
+const { getPreviousTradingDay, screenHistoricalDate } = require('./backfill');
 
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -32,6 +33,28 @@ function json(response, status, body) {
     'Cache-Control': 'no-store'
   });
   response.end(JSON.stringify(body));
+}
+
+function readJsonBody(request) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    request.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 1e6) {
+        reject(new Error('请求体过大'));
+        request.destroy();
+      }
+    });
+    request.on('end', () => {
+      if (!body) return resolve({});
+      try {
+        resolve(JSON.parse(body));
+      } catch (error) {
+        reject(new Error('请求体格式不合法'));
+      }
+    });
+    request.on('error', reject);
+  });
 }
 
 async function withIndustries(results, fetchImpl) {
@@ -96,6 +119,7 @@ function createApplication(options = {}) {
   let running = null;
   let lastAttemptDate = null;
   let nextRetryAt = 0;
+  let backfillJob = null;
 
   const state = {
     status: 'idle',
@@ -165,6 +189,68 @@ function createApplication(options = {}) {
       console.log(`[存档] ${report.tradeDate} 已保存${results.length}只结果及K线`);
     } catch (error) {
       console.error(`[存档失败] ${error.message}`);
+    }
+  }
+
+  async function runBackfill(date) {
+    const job = {
+      date,
+      status: 'running',
+      total: 0,
+      candidates: 0,
+      completed: 0,
+      matched: 0,
+      results: 0,
+      error: null,
+      startedAt: now().toISOString(),
+      updatedAt: now().toISOString()
+    };
+    backfillJob = job;
+    try {
+      const report = await screenHistoricalDate(date, {
+        fetchImpl,
+        generateImages: Boolean(store.supportsImages),
+        generateKlines: true,
+        onProgress: (progress) => {
+          job.total = progress.total;
+          job.candidates = progress.candidates;
+          job.completed = progress.completed;
+          job.matched = progress.matched;
+          job.updatedAt = now().toISOString();
+        }
+      });
+      job.total = report.total;
+      job.candidates = report.candidates;
+      job.completed = report.candidates;
+      job.results = report.results;
+      job.klines = report.klines;
+      job.resultCount = report.results.length;
+      job.savedAt = now().toISOString();
+      job.updatedAt = job.savedAt;
+      job.status = 'success';
+      console.log(`[历史补筛] ${date} 完成，入选${report.results.length}只`);
+
+      const record = {
+        tradeDate: date,
+        savedAt: job.savedAt,
+        total: report.total,
+        candidates: report.candidates,
+        results: report.results
+      };
+      if (store.supportsImages) record.images = report.images;
+      try {
+        await store.save(record);
+        job.archived = true;
+      } catch (error) {
+        job.archived = false;
+        job.archiveError = error.message;
+        console.error(`[历史补筛] ${date} 存档失败：${error.message}`);
+      }
+    } catch (error) {
+      job.status = 'error';
+      job.error = error.message || '历史筛选失败';
+      job.updatedAt = now().toISOString();
+      console.error(`[历史补筛失败] ${date} ${job.error}`);
     }
   }
 
@@ -334,6 +420,46 @@ function createApplication(options = {}) {
           if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
           return json(response, 400, { error: error.message });
         }
+      }
+      if (request.method === 'GET' && url.pathname === '/api/trading-days/previous') {
+        const before = String(url.searchParams.get('before') || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(before)) {
+          return json(response, 400, { error: '基准日期不合法' });
+        }
+        try {
+          const date = await getPreviousTradingDay(before, { fetchImpl });
+          return json(response, 200, { date });
+        } catch (error) {
+          return json(response, 502, { error: error.message || '获取上一交易日失败' });
+        }
+      }
+      if (request.method === 'GET' && url.pathname === '/api/backfill/status') {
+        return json(response, 200, backfillJob || { status: 'idle' });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/history/backfill') {
+        let body;
+        try {
+          body = await readJsonBody(request);
+        } catch (error) {
+          return json(response, 400, { error: error.message });
+        }
+        const date = String(body?.date || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          return json(response, 400, { error: '交易日期不合法' });
+        }
+        try {
+          await store.read(date);
+          return json(response, 200, { archived: true, tradeDate: date });
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            console.error(`[存档读取失败] ${date} ${error.message}，改为现场补筛`);
+          }
+        }
+        if (backfillJob && backfillJob.status === 'running') {
+          return json(response, 409, { error: `正在补筛 ${backfillJob.date}，请等待完成`, date: backfillJob.date });
+        }
+        void runBackfill(date);
+        return json(response, 202, { accepted: true, date });
       }
       if (request.method === 'GET' && url.pathname === '/api/history/image') {
         const date = String(url.searchParams.get('date') || '');

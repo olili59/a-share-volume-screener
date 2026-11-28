@@ -6,7 +6,7 @@ const elements = Object.fromEntries([
   'error-banner', 'results-caption', 'updated-at', 'table-wrap', 'results-body',
   'empty-state', 'empty-title', 'empty-copy', 'chart-modal', 'chart-title',
   'chart-status', 'chart-canvas', 'chart-canvas-weekly', 'chart-close', 'copy-codes',
-  'push-button', 'history-select'
+  'push-button', 'history-select', 'history-date'
 ].map((id) => [id, document.getElementById(id)]));
 
 let currentState = null;
@@ -14,6 +14,9 @@ let pollTimer = null;
 let copyTimer = null;
 let historyMode = false;
 let historySnapshot = null;
+let backfillMode = false;
+let latestTradeDate = null;
+let dateTouched = false;
 
 async function copyAllCodes() {
   const codes = (currentState?.results || []).map((stock) => stock.code);
@@ -120,10 +123,13 @@ function renderResultGroups(results) {
 function render(state) {
   currentState = state;
   const isRunning = state.status === 'running' || state.running;
+  const busy = isRunning || backfillMode;
   const screen = screenLabels[state.status] || ['状态未知', '请刷新重试'];
-  elements['refresh-button'].disabled = isRunning;
+  elements['refresh-button'].disabled = busy;
   elements['refresh-button'].classList.toggle('loading', isRunning);
   elements['refresh-button'].querySelector('span').textContent = isRunning ? '正在筛选' : '立即筛选';
+  elements['history-date'].disabled = busy;
+  elements['push-button'].disabled = busy;
   elements['result-count'].textContent = state.tradeDate ? state.results.length : '—';
   elements['trade-date'].textContent = state.tradeDate ? `${state.tradeDate} 交易日` : '等待首次筛选';
   elements['screen-status'].textContent = screen[0];
@@ -188,6 +194,40 @@ async function loadHistoryDates() {
   }
 }
 
+function setHistorySelect(date) {
+  const select = elements['history-select'];
+  if (![...select.options].some((option) => option.value === date)) {
+    const option = document.createElement('option');
+    option.value = date;
+    option.textContent = date;
+    select.appendChild(option);
+  }
+  select.value = date;
+}
+
+function renderHistoryPayload(payload) {
+  historySnapshot = payload;
+  historyMode = true;
+  clearTimeout(pollTimer);
+  render({
+    status: 'history',
+    tradeDate: payload.tradeDate,
+    updatedAt: payload.savedAt || null,
+    results: payload.results || [],
+    total: payload.total || 0,
+    candidates: payload.candidates || 0,
+    completed: payload.candidates || 0,
+    error: null,
+    push: {
+      configured: true,
+      status: 'sent',
+      updatedAt: payload.savedAt || null,
+      batches: 0
+    }
+  });
+  setHistorySelect(payload.tradeDate);
+}
+
 async function loadHistory(date) {
   if (!date) {
     historyMode = false;
@@ -199,25 +239,7 @@ async function loadHistory(date) {
     const response = await fetch(`/api/history?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || '存档读取失败');
-    historySnapshot = payload;
-    historyMode = true;
-    clearTimeout(pollTimer);
-    render({
-      status: 'history',
-      tradeDate: payload.tradeDate,
-      updatedAt: payload.savedAt || null,
-      results: payload.results || [],
-      total: payload.total || 0,
-      candidates: payload.candidates || 0,
-      completed: payload.candidates || 0,
-      error: null,
-      push: {
-        configured: true,
-        status: 'sent',
-        updatedAt: payload.savedAt || null,
-        batches: 0
-      }
-    });
+    renderHistoryPayload(payload);
   } catch (error) {
     elements['error-banner'].hidden = false;
     elements['error-banner'].textContent = error.message;
@@ -225,11 +247,13 @@ async function loadHistory(date) {
 }
 
 async function loadStatus() {
-  if (historyMode) return;
+  if (historyMode || backfillMode) return;
   try {
     const response = await fetch('/api/status', { cache: 'no-store' });
     if (!response.ok) throw new Error('状态获取失败');
     const state = await response.json();
+    if (state.tradeDate) latestTradeDate = state.tradeDate;
+    syncDefaultDate();
     render(state);
     if (state.status === 'idle' && !state.running) await requestRefresh();
   } catch (error) {
@@ -238,6 +262,11 @@ async function loadStatus() {
     clearTimeout(pollTimer);
     pollTimer = setTimeout(loadStatus, 10000);
   }
+}
+
+function syncDefaultDate() {
+  if (dateTouched || !latestTradeDate) return;
+  elements['history-date'].value = latestTradeDate;
 }
 
 async function requestRefresh() {
@@ -276,6 +305,164 @@ async function requestPush() {
   } finally {
     button.disabled = false;
   }
+}
+
+function showError(error) {
+  elements['error-banner'].hidden = false;
+  elements['error-banner'].textContent = error?.message || String(error || '操作失败');
+}
+
+function shanghaiToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+}
+
+function showBackfillProgress(date, job) {
+  const total = job?.candidates || 0;
+  const completed = job?.completed || 0;
+  elements['result-count'].textContent = '—';
+  elements['trade-date'].textContent = `${date} 交易日`;
+  elements['screen-status'].textContent = '正在现场筛选';
+  elements['screen-detail'].textContent = total
+    ? `已核对 ${completed} / ${total} 只股票`
+    : '正在获取股票列表，请稍候';
+  elements['progress-wrap'].hidden = !total;
+  elements['progress-bar'].style.width = total ? `${Math.min(100, (completed / total) * 100)}%` : '0%';
+  elements['push-status'].textContent = '现场筛选不推送';
+  elements['push-detail'].textContent = '历史数据仅用于网页查看';
+  elements['results-caption'].textContent = `现场筛选 ${date}，完成后自动展示`;
+  elements['table-wrap'].hidden = true;
+  elements['copy-codes'].hidden = true;
+  elements['empty-state'].hidden = false;
+  elements['empty-title'].textContent = '正在按指定交易日筛选';
+  elements['empty-copy'].textContent = `正在为 ${date} 重新筛选，需要一些时间，请保持页面打开。`;
+}
+
+async function pollBackfill(date) {
+  const deadline = Date.now() + 15 * 60 * 1000;
+  let consecutiveErrors = 0;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    let job;
+    try {
+      const response = await fetch('/api/backfill/status', { cache: 'no-store' });
+      if (!response.ok) throw new Error('筛选状态获取失败');
+      job = await response.json();
+      consecutiveErrors = 0;
+    } catch (error) {
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= 5) throw error;
+      continue;
+    }
+    if (job.status === 'running') {
+      if (job.date === date) showBackfillProgress(date, job);
+      continue;
+    }
+    if (job.status === 'success' && job.date === date) return job;
+    if (job.status === 'error' && job.date === date) throw new Error(job.error || '现场筛选失败');
+    throw new Error('筛选任务已结束，请重试');
+  }
+  throw new Error('现场筛选超时，请稍后重试');
+}
+
+function renderLiveBackfill(job) {
+  const snapshot = {
+    tradeDate: job.date,
+    savedAt: job.savedAt || null,
+    total: job.total || 0,
+    candidates: job.candidates || 0,
+    results: job.results || [],
+    klines: job.klines || {}
+  };
+  historySnapshot = snapshot;
+  historyMode = true;
+  clearTimeout(pollTimer);
+  render({
+    status: 'history',
+    tradeDate: snapshot.tradeDate,
+    updatedAt: snapshot.savedAt,
+    results: snapshot.results,
+    total: snapshot.total,
+    candidates: snapshot.candidates,
+    completed: snapshot.candidates,
+    error: null,
+    push: {
+      configured: true,
+      status: 'not_run',
+      updatedAt: null,
+      batches: 0
+    }
+  });
+  elements['results-caption'].textContent = `现场筛选 ${snapshot.tradeDate}，共 ${snapshot.results.length} 只，按综合分从高到低排列`;
+  setHistorySelect(snapshot.tradeDate);
+  if (job.archived) {
+    elements['push-status'].textContent = '已保存到飞书表格';
+    elements['push-detail'].textContent = '可在多维表格中查看该日记录';
+  } else {
+    elements['push-status'].textContent = '未保存到飞书';
+    elements['push-detail'].textContent = '飞书应用权限受限';
+    const reason = job.archiveError || '未知原因';
+    elements['error-banner'].hidden = false;
+    elements['error-banner'].textContent = `结果已在网页展示，但写入飞书表格失败：${reason}。请检查飞书自建应用的多维表格权限。`;
+  }
+}
+
+async function openHistoricalDate(date) {
+  backfillMode = true;
+  elements['history-date'].disabled = true;
+  elements['refresh-button'].disabled = true;
+  elements['push-button'].disabled = true;
+  showBackfillProgress(date, null);
+  try {
+    const response = await fetch('/api/history/backfill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || '启动现场筛选失败');
+    elements['error-banner'].hidden = true;
+    if (payload.archived) {
+      backfillMode = false;
+      await loadHistory(date);
+    } else {
+      const job = await pollBackfill(date);
+      backfillMode = false;
+      renderLiveBackfill(job);
+    }
+    void loadHistoryDates();
+  } catch (error) {
+    backfillMode = false;
+    if (historySnapshot && historySnapshot.results) {
+      renderHistoryPayload(historySnapshot);
+    } else {
+      await loadStatus();
+    }
+    showError(error);
+  }
+}
+
+async function requestScreen() {
+  if (backfillMode || currentState?.running) return;
+  const date = String(elements['history-date'].value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    showError(new Error('请选择筛选日期'));
+    return;
+  }
+  if (date > shanghaiToday()) {
+    showError(new Error('不能筛选未来交易日'));
+    return;
+  }
+  elements['error-banner'].hidden = true;
+  if (!latestTradeDate || date >= latestTradeDate) {
+    await requestRefresh();
+    return;
+  }
+  await openHistoricalDate(date);
 }
 
 function updateClock() {
@@ -539,7 +726,12 @@ window.addEventListener('resize', () => {
   if (chartWeekly) drawChart(elements['chart-canvas-weekly'], chartWeekly, []);
 });
 
-elements['refresh-button'].addEventListener('click', requestRefresh);
+elements['refresh-button'].addEventListener('click', () => {
+  void requestScreen();
+});
+elements['history-date'].addEventListener('change', () => {
+  dateTouched = true;
+});
 elements['push-button'].addEventListener('click', requestPush);
 elements['history-select'].addEventListener('change', (event) => {
   void loadHistory(event.target.value);
@@ -547,5 +739,6 @@ elements['history-select'].addEventListener('change', (event) => {
 elements['copy-codes'].addEventListener('click', copyAllCodes);
 setInterval(updateClock, 1000);
 updateClock();
+elements['history-date'].max = shanghaiToday();
 loadStatus();
 loadHistoryDates();
