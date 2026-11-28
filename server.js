@@ -91,6 +91,7 @@ function createApplication(options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const sentKeys = new Set();
   const store = options.store || createArchiveStore(env, options.dataDir || path.join(__dirname, 'data'));
+  const imageCache = new Map();
   let lastPush = { date: null, codes: new Set() };
   let running = null;
   let lastAttemptDate = null;
@@ -332,6 +333,37 @@ function createApplication(options = {}) {
         } catch (error) {
           if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
           return json(response, 400, { error: error.message });
+        }
+      }
+      if (request.method === 'GET' && url.pathname === '/api/history/image') {
+        const date = String(url.searchParams.get('date') || '');
+        const code = String(url.searchParams.get('code') || '');
+        const type = url.searchParams.get('type') === 'weekly' ? 'weekly' : 'daily';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(code)) {
+          return json(response, 400, { error: '参数不合法' });
+        }
+        if (typeof store.downloadImage !== 'function') {
+          return json(response, 404, { error: '当前存储不支持图片' });
+        }
+        try {
+          const snapshot = await store.read(date);
+          const token = snapshot.images?.[code]?.[type]?.[0]?.token;
+          if (!token) return json(response, 404, { error: '该日期无K线图片' });
+          let buffer = imageCache.get(token);
+          if (!buffer) {
+            const media = await store.downloadImage(token);
+            buffer = media.buffer;
+            imageCache.set(token, buffer);
+            if (imageCache.size > 200) imageCache.delete(imageCache.keys().next().value);
+          }
+          response.writeHead(200, {
+            'Content-Type': 'image/png',
+            'Cache-Control': 'public, max-age=86400'
+          });
+          return response.end(buffer);
+        } catch (error) {
+          if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
+          return json(response, 500, { error: error.message });
         }
       }
       if (request.method === 'GET' && url.pathname === '/api/kline') {

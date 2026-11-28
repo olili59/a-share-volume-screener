@@ -13,14 +13,8 @@ const FIELDS = {
   turnoverToCapRatio: '成交额占5日均市值',
   score: '综合分',
   industry: '板块',
-  total: '扫描总数',
-  candidates: '候选数',
-  daily: '日K',
-  weekly: '周K',
-  segments: '连涨区间',
   dailyImage: '日K图',
-  weeklyImage: '周K图',
-  savedAt: '存档时间'
+  weeklyImage: '周K图'
 };
 
 function text(value) {
@@ -30,15 +24,6 @@ function text(value) {
 function numberFrom(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
-}
-
-function parseJson(value, fallback) {
-  if (typeof value !== 'string' || value === '') return fallback;
-  try {
-    return JSON.parse(value);
-  } catch (error) {
-    return fallback;
-  }
 }
 
 function createFeishuStore(options) {
@@ -136,11 +121,9 @@ function createFeishuStore(options) {
     await clearDate(date);
 
     const results = Array.isArray(record.results) ? record.results : [];
-    const klines = record.klines || {};
     const images = record.images || {};
     const rows = [];
     for (const stock of results) {
-      const kline = klines[stock.code] || null;
       const image = images[stock.code] || null;
       const dailyImage = [];
       const weeklyImage = [];
@@ -167,14 +150,8 @@ function createFeishuStore(options) {
           [FIELDS.turnoverToCapRatio]: text(stock.turnoverToCapRatio),
           [FIELDS.score]: text(stock.score),
           [FIELDS.industry]: text(stock.industry || '其他'),
-          [FIELDS.total]: text(record.total),
-          [FIELDS.candidates]: text(record.candidates),
-          [FIELDS.daily]: JSON.stringify(kline?.daily || []),
-          [FIELDS.weekly]: JSON.stringify(kline?.weekly || []),
-          [FIELDS.segments]: JSON.stringify(kline?.segments || []),
           [FIELDS.dailyImage]: dailyImage,
-          [FIELDS.weeklyImage]: weeklyImage,
-          [FIELDS.savedAt]: text(record.savedAt)
+          [FIELDS.weeklyImage]: weeklyImage
         }
       });
     }
@@ -210,24 +187,29 @@ function createFeishuStore(options) {
       industry: text(fields[FIELDS.industry]) || null
     })).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
-    const klines = {};
+    const images = {};
     for (const { fields } of items) {
       const code = text(fields[FIELDS.code]);
-      klines[code] = {
-        daily: parseJson(fields[FIELDS.daily], []),
-        weekly: parseJson(fields[FIELDS.weekly], []),
-        segments: parseJson(fields[FIELDS.segments], [])
+      const attachments = (key) => (Array.isArray(fields[key]) ? fields[key] : [])
+        .map((item) => ({ token: item.file_token, name: item.name || '' }))
+        .filter((item) => Boolean(item.token));
+      images[code] = {
+        daily: attachments(FIELDS.dailyImage),
+        weekly: attachments(FIELDS.weeklyImage)
       };
     }
 
-    const first = items[0].fields;
+    return { tradeDate: date, results, images };
+  }
+
+  async function downloadImage(fileToken) {
+    const response = await fetchImpl(`${host}/open-apis/drive/v1/medias/${fileToken}/download`, {
+      headers: { Authorization: `Bearer ${await tenantToken()}` }
+    });
+    if (!response.ok) throw new Error(`飞书图片下载失败：HTTP ${response.status}`);
     return {
-      tradeDate: date,
-      savedAt: text(first[FIELDS.savedAt]) || null,
-      total: numberFrom(first[FIELDS.total]) || 0,
-      candidates: numberFrom(first[FIELDS.candidates]) || 0,
-      results,
-      klines
+      contentType: response.headers.get('content-type') || 'image/png',
+      buffer: Buffer.from(await response.arrayBuffer())
     };
   }
 
@@ -241,7 +223,7 @@ function createFeishuStore(options) {
     return [...dates].sort().reverse();
   }
 
-  return { save, read, list, supportsImages: true };
+  return { save, read, list, downloadImage, supportsImages: true };
 }
 
 module.exports = { createFeishuStore };

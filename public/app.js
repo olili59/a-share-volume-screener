@@ -310,6 +310,18 @@ async function openChart(code, name) {
   chartRows = null;
   chartWeekly = null;
   chartSegments = [];
+  const archive = historyMode ? historySnapshot?.images?.[code] : null;
+  if (archive && Array.isArray(archive.daily) && archive.daily.length > 0) {
+    const base = `/api/history/image?date=${encodeURIComponent(historySnapshot.tradeDate)}&code=${encodeURIComponent(code)}`;
+    elements['chart-status'].textContent = '存档图片 · 日K / 周K';
+    drawArchivedImage(elements['chart-canvas'], `${base}&type=daily`);
+    if (Array.isArray(archive.weekly) && archive.weekly.length > 0) {
+      drawArchivedImage(elements['chart-canvas-weekly'], `${base}&type=weekly`);
+    } else {
+      clearCanvas(elements['chart-canvas-weekly']);
+    }
+    return;
+  }
   const stored = historyMode ? historySnapshot?.klines?.[code] : null;
   if (stored && Array.isArray(stored.daily) && stored.daily.length > 0) {
     chartRows = stored.daily;
@@ -340,6 +352,34 @@ async function openChart(code, name) {
 
 function closeChart() {
   MODAL.hidden = true;
+}
+
+function clearCanvas(canvas) {
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawArchivedImage(canvas, url) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (width < 40 || height < 80) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  const image = new Image();
+  image.onload = () => {
+    const scale = Math.min(width / image.width, height / image.height);
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+    ctx.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  };
+  image.onerror = () => {
+    elements['chart-status'].textContent = '存档图片加载失败';
+  };
+  image.src = url;
 }
 
 function movingAverageSeries(rows, period) {
