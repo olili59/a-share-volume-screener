@@ -2,14 +2,11 @@
 
 const { getPreviousTradingDay } = require('./backfill');
 
-function compactDate(date) {
-  return String(date).replaceAll('-', '');
-}
-
 /**
- * 璁＄畻褰撴棩鍏ラ€夎偂绁ㄤ笌鍓?N 涓氦鏄撴棩鍏ラ€夎偂绁ㄧ殑浜ら泦锛岃繑鍥炲舰濡傦細
- *   20261127-1锛?00000 娴﹀彂閾惰銆?00001 閭兏閽㈤搧;20261127-2锛氭棤;...
- * 鐨勬眹鎬诲瓧绗︿覆銆? *
+ * 璁＄畻褰撴棩鍏ラ€夎偂绁ㄤ笌鍓?N 涓氦鏄撴棩鍏ラ€夎偂绁ㄧ殑浜ら泦锛岃繑鍥?5 琛屾眹鎬伙紙姣忚涓€涓亸绉伙級锛? *   2026-11-27-1锛?02728 鐗逛竴鑽笟銆?02949 鍗庨槼鍥介檯銆?00499 绉戣揪鍒堕€? *   2026-11-27-2锛?03949 闆緳闆嗗洟
+ *   2026-11-27-3锛氭棤
+ *   ...
+ * 鍚勮浠ユ崲琛岃繛鎺ャ€俙-N` 琛ㄧず涓庡墠 N 涓氦鏄撴棩鐨勪氦闆嗭紱鏃犱氦闆嗘樉绀恒€屾棤銆嶃€? *
  * @param {object} options
  * @param {string} options.tradeDate 褰撴棩浜ゆ槗鏃?YYYY-MM-DD
  * @param {Array<{code:string,name?:string}>} options.results 褰撴棩鍏ラ€夎偂绁? * @param {{read:function}} options.store 瀛樻。瀛樺偍
@@ -30,7 +27,7 @@ async function buildOverlapSummary(options) {
     if (stock && stock.code) today.set(stock.code, stock.name || stock.code);
   }
 
-  const labels = [];
+  const lines = [];
   let cursor = tradeDate;
   for (let offset = 1; offset <= lookbackDays; offset += 1) {
     let previous = null;
@@ -41,7 +38,7 @@ async function buildOverlapSummary(options) {
     }
 
     if (!previous) {
-      labels.push(`${compactDate(tradeDate)}-${offset}锛氭棤`);
+      lines.push(`${tradeDate}-${offset}锛氭棤`);
       continue;
     }
 
@@ -59,11 +56,11 @@ async function buildOverlapSummary(options) {
         overlapped.push(`${stock.code} ${stock.name || today.get(stock.code)}`);
       }
     }
-    labels.push(`${compactDate(tradeDate)}-${offset}锛?{overlapped.length > 0 ? overlapped.join('銆?) : '鏃?}`);
+    lines.push(`${tradeDate}-${offset}锛?{overlapped.length > 0 ? overlapped.join('銆?) : '鏃?}`);
     cursor = previous;
   }
 
-  return labels.join(';');
+  return lines.join('\n');
 }
 
-module.exports = { buildOverlapSummary, compactDate };
+module.exports = { buildOverlapSummary };

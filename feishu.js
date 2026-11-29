@@ -9,29 +9,19 @@ function createSignature(timestamp, secret) {
     .digest('base64');
 }
 
-function createMessages(tradeDate, results, batchSize = 20, overlapSummary) {
-  const batches = [];
-  for (let index = 0; index < results.length; index += batchSize) {
-    batches.push(results.slice(index, index + batchSize));
+function createMessages(tradeDate, results, overlapSummary) {
+  const head = `${tradeDate} 锝?${results.length} 鍙猔;
+  let stockMessage;
+  if (results.length === 0) {
+    stockMessage = `${head} 锝?浠婃棩鏃犵鍚堟潯浠剁殑鑲＄エ銆俙;
+  } else {
+    const stockLine = results.map((stock) => `${stock.code} ${stock.name}`).join(' 锝?');
+    stockMessage = `${head} 锝?${stockLine}`;
   }
-  if (batches.length === 0) batches.push([]);
 
-  const messages = batches.map((batch, index) => {
-    const lines = [`A鑲℃斁閲忎笂娑ㄩ€夎偂锝?{tradeDate}`];
-    const countLine = `鍏卞叆閫?${results.length} 鍙猔;
-    lines.push(batches.length > 1 ? `${countLine}锛堢${index + 1}鎵?鍏?{batches.length}鎵癸級` : countLine);
-    if (batch.length === 0) {
-      lines.push('浠婃棩鏃犵鍚堟潯浠剁殑鑲＄エ銆?);
-    } else {
-      for (const stock of batch) {
-        lines.push(`${stock.code} ${stock.name}`);
-      }
-    }
-    return lines.join('\n');
-  });
-
+  const messages = [stockMessage];
   if (typeof overlapSummary === 'string' && overlapSummary.length > 0) {
-    messages.push(`鍓?浜ゆ槗鏃ヤ氦闆哱n${overlapSummary}`);
+    messages.push(overlapSummary);
   }
 
   return messages;
@@ -46,12 +36,11 @@ async function sendReport(options) {
     fetchImpl = fetch,
     now = () => new Date(),
     sentKeys = new Set(),
-    batchSize = 20,
     overlapSummary
   } = options;
   if (!webhookUrl) return { sent: 0, skipped: 0, configured: false };
 
-  const messages = createMessages(tradeDate, results, batchSize, overlapSummary);
+  const messages = createMessages(tradeDate, results, overlapSummary);
   let sent = 0;
   let skipped = 0;
 
