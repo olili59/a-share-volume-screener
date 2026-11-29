@@ -18,21 +18,24 @@ function stocks(count) {
 test('飞书消息按20只分批，空结果也有通知', () => {
   const messages = createMessages('2026-11-26', stocks(21));
   assert.equal(messages.length, 2);
-  assert.match(messages[0], /批次 1\/2/);
-  assert.match(messages[1], /批次 2\/2/);
+  assert.match(messages[0], /第1批\/共2批/);
+  assert.match(messages[1], /第2批\/共2批/);
   assert.equal(createMessages('2026-11-26', []).length, 1);
   assert.match(createMessages('2026-11-26', [])[0], /今日无符合条件/);
 });
 
-test('与上一交易日重合的股票单独成一条消息', () => {
-  const list = stocks(3);
-  const previous = new Set([list[0].code, '600099']);
-  const messages = createMessages('2026-11-26', list, 20, previous);
-  assert.equal(messages.length, 2);
-  assert.match(messages[1], /与上一交易日重合/);
-  assert.match(messages[1], new RegExp(list[0].code));
-  assert.doesNotMatch(messages[1], new RegExp(list[1].code));
-  assert.equal(createMessages('2026-11-26', list, 20, new Set(['600099'])).length, 1);
+test('消息仅保留交易日期、入选数量、代码和名称', () => {
+  const messages = createMessages('2026-11-26', stocks(3));
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /A股放量上涨选股｜2026-11-26/);
+  assert.match(messages[0], /共入选 3 只/);
+  assert.match(messages[0], /600000 股票1/);
+  assert.doesNotMatch(messages[0], /涨幅/);
+  assert.doesNotMatch(messages[0], /量比/);
+  assert.doesNotMatch(messages[0], /收盘/);
+  assert.doesNotMatch(messages[0], /成交额/);
+  assert.doesNotMatch(messages[0], /投资建议/);
+  assert.doesNotMatch(messages[0], /与上一交易日重合/);
 });
 
 test('加签使用秒级时间戳并发送签名', async () => {

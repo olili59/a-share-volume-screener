@@ -165,7 +165,6 @@ function createApplication(options = {}) {
   const sentKeys = new Set();
   const store = options.store || createArchiveStore(env, options.dataDir || path.join(__dirname, 'data'));
   const imageCache = new Map();
-  let lastPush = { date: null, codes: new Set() };
   let running = null;
   let lastAttemptDate = null;
   let nextRetryAt = 0;
@@ -201,20 +200,6 @@ function createApplication(options = {}) {
       serverTime: now().toISOString(),
       running: Boolean(running)
     };
-  }
-
-  async function resolvePreviousCodes(tradeDate) {
-    if (lastPush.date && lastPush.date < tradeDate) return lastPush.codes;
-    if (lastPush.date === tradeDate) return null;
-    try {
-      const dates = await store.list();
-      const previous = dates.find((date) => date < tradeDate);
-      if (!previous) return null;
-      const record = await store.read(previous);
-      return new Set((record.results || []).map((stock) => stock.code));
-    } catch (error) {
-      return null;
-    }
   }
 
   async function archiveSnapshot(report, results) {
@@ -390,7 +375,6 @@ function createApplication(options = {}) {
 
         phase = 'push';
         state.push.status = 'sending';
-        const previousCodes = await resolvePreviousCodes(report.tradeDate);
         const delivery = await sendReport({
           tradeDate: report.tradeDate,
           results: report.results,
@@ -398,13 +382,8 @@ function createApplication(options = {}) {
           secret: env.FEISHU_SIGN,
           fetchImpl,
           now,
-          sentKeys,
-          previousCodes
+          sentKeys
         });
-        lastPush = {
-          date: report.tradeDate,
-          codes: new Set(report.results.map((stock) => stock.code))
-        };
         state.push.status = 'sent';
         state.push.updatedAt = now().toISOString();
         state.push.batches = delivery.sent + delivery.skipped;
