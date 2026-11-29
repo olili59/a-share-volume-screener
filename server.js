@@ -21,6 +21,7 @@ const { createFeishuStore } = require('./feishuStore');
 const { createGithubStore } = require('./githubStore');
 const { createChartImages } = require('./chartImage');
 const { getPreviousTradingDay, screenHistoricalDate } = require('./backfill');
+const { buildOverlapSummary } = require('./overlap');
 
 const PUBLIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -42,7 +43,7 @@ function readJsonBody(request) {
     request.on('data', (chunk) => {
       body += chunk;
       if (body.length > 1e6) {
-        reject(new Error('请求体过大'));
+        reject(new Error('璇锋眰浣撹繃澶?));
         request.destroy();
       }
     });
@@ -51,7 +52,7 @@ function readJsonBody(request) {
       try {
         resolve(JSON.parse(body));
       } catch (error) {
-        reject(new Error('请求体格式不合法'));
+        reject(new Error('璇锋眰浣撴牸寮忎笉鍚堟硶'));
       }
     });
     request.on('error', reject);
@@ -228,10 +229,10 @@ function createApplication(options = {}) {
       }
       await store.save(record);
       state.archive = { status: 'saved', error: null, updatedAt: now().toISOString() };
-      console.log(`[存档] ${report.tradeDate} 已保存${results.length}只结果及K线`);
+      console.log(`[瀛樻。] ${report.tradeDate} 宸蹭繚瀛?{results.length}鍙粨鏋滃強K绾縛);
     } catch (error) {
       state.archive = { status: 'failed', error: error.message, updatedAt: now().toISOString() };
-      console.error(`[存档失败] ${error.message}`);
+      console.error(`[瀛樻。澶辫触] ${error.message}`);
     }
   }
 
@@ -271,7 +272,7 @@ function createApplication(options = {}) {
       job.savedAt = now().toISOString();
       job.updatedAt = job.savedAt;
       job.status = 'success';
-      console.log(`[历史补筛] ${date} 完成，入选${report.results.length}只`);
+      console.log(`[鍘嗗彶琛ョ瓫] ${date} 瀹屾垚锛屽叆閫?{report.results.length}鍙猔);
 
       const record = {
         tradeDate: date,
@@ -287,13 +288,13 @@ function createApplication(options = {}) {
       } catch (error) {
         job.archived = false;
         job.archiveError = error.message;
-        console.error(`[历史补筛] ${date} 存档失败：${error.message}`);
+        console.error(`[鍘嗗彶琛ョ瓫] ${date} 瀛樻。澶辫触锛?{error.message}`);
       }
     } catch (error) {
       job.status = 'error';
-      job.error = error.message || '历史筛选失败';
+      job.error = error.message || '鍘嗗彶绛涢€夊け璐?;
       job.updatedAt = now().toISOString();
-      console.error(`[历史补筛失败] ${date} ${job.error}`);
+      console.error(`[鍘嗗彶琛ョ瓫澶辫触] ${date} ${job.error}`);
     }
   }
 
@@ -326,7 +327,7 @@ function createApplication(options = {}) {
           state.tradeDate = today;
           state.updatedAt = now().toISOString();
           state.push.status = 'not_required';
-          state.error = '当日行情尚未收盘，收盘后自动筛选，避免使用盘中不完整成交量';
+          state.error = '褰撴棩琛屾儏灏氭湭鏀剁洏锛屾敹鐩樺悗鑷姩绛涢€夛紝閬垮厤浣跨敤鐩樹腑涓嶅畬鏁存垚浜ら噺';
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
         if (!manual && latestMarketDate !== today) {
@@ -334,7 +335,7 @@ function createApplication(options = {}) {
           state.tradeDate = latestMarketDate;
           state.updatedAt = now().toISOString();
           state.push.status = 'not_required';
-          state.error = `最近完成交易日为 ${latestMarketDate}，今日暂无收盘行情`;
+          state.error = `鏈€杩戝畬鎴愪氦鏄撴棩涓?${latestMarketDate}锛屼粖鏃ユ殏鏃犳敹鐩樿鎯卄;
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
 
@@ -364,7 +365,7 @@ function createApplication(options = {}) {
           return { ok: true, ...report };
         }
         if (!manual && minutes >= 18 * 60) {
-          throw new Error('18:00前未完成筛选，本次不推送');
+          throw new Error('18:00鍓嶆湭瀹屾垚绛涢€夛紝鏈涓嶆帹閫?);
         }
         if (!env.FEISHU_WEBHOOK_URL) {
           state.push.status = 'not_configured';
@@ -375,6 +376,15 @@ function createApplication(options = {}) {
 
         phase = 'push';
         state.push.status = 'sending';
+        const overlapSummary = await buildOverlapSummary({
+          tradeDate: report.tradeDate,
+          results: report.results,
+          store,
+          fetchImpl
+        }).catch((error) => {
+          console.error(`[浜ら泦姹囨€籡 璁＄畻澶辫触锛?{error.message}`);
+          return '';
+        });
         const delivery = await sendReport({
           tradeDate: report.tradeDate,
           results: report.results,
@@ -382,18 +392,19 @@ function createApplication(options = {}) {
           secret: env.FEISHU_SIGN,
           fetchImpl,
           now,
-          sentKeys
+          sentKeys,
+          overlapSummary
         });
         state.push.status = 'sent';
         state.push.updatedAt = now().toISOString();
         state.push.batches = delivery.sent + delivery.skipped;
-        console.log(`[推送] ${report.tradeDate} 入选${report.results.length}只，发送${delivery.sent}批，跳过重复${delivery.skipped}批`);
-        if (report.failed > 0) console.error(`[推送] ${report.failed}只候选行情缺失，未纳入本次结果`);
+        console.log(`[鎺ㄩ€乚 ${report.tradeDate} 鍏ラ€?{report.results.length}鍙紝鍙戦€?{delivery.sent}鎵癸紝璺宠繃閲嶅${delivery.skipped}鎵筦);
+        if (report.failed > 0) console.error(`[鎺ㄩ€乚 ${report.failed}鍙€欓€夎鎯呯己澶憋紝鏈撼鍏ユ湰娆＄粨鏋渀);
         await archiveSnapshot(report, results);
         return { ok: true, ...report, push: 'sent' };
       } catch (error) {
         state.status = 'error';
-        state.error = error.message || '执行失败';
+        state.error = error.message || '鎵ц澶辫触';
         state.updatedAt = now().toISOString();
         if (phase === 'push') {
           state.push.status = 'failed';
@@ -401,7 +412,7 @@ function createApplication(options = {}) {
           state.results = [];
           state.push.status = 'not_run';
         }
-        console.error(`[流程失败] ${phase} ${state.error}`);
+        console.error(`[娴佺▼澶辫触] ${phase} ${state.error}`);
         return { ok: false, error: state.error };
       }
     })();
@@ -425,11 +436,11 @@ function createApplication(options = {}) {
     if (state.status === 'error' && currentTime.getTime() < nextRetryAt) return;
 
     lastAttemptDate = date;
-    console.log(`[定时任务] ${date} 开始筛选并推送`);
+    console.log(`[瀹氭椂浠诲姟] ${date} 寮€濮嬬瓫閫夊苟鎺ㄩ€乣);
     const result = await runPipeline({ push: true });
     if (!result.ok) {
       nextRetryAt = currentTime.getTime() + 5 * 60 * 1000;
-      console.error(`[定时任务] 失败，5分钟后重试`);
+      console.error(`[瀹氭椂浠诲姟] 澶辫触锛?鍒嗛挓鍚庨噸璇昤);
     }
   }
 
@@ -447,7 +458,7 @@ function createApplication(options = {}) {
         return json(response, 202, { accepted: true });
       }
       if (request.method === 'POST' && url.pathname === '/api/push') {
-        if (running) return json(response, 409, { error: '任务正在运行，请稍后重试' });
+        if (running) return json(response, 409, { error: '浠诲姟姝ｅ湪杩愯锛岃绋嶅悗閲嶈瘯' });
         void runPipeline({ push: true, manual: true });
         return json(response, 202, { accepted: true });
       }
@@ -457,20 +468,20 @@ function createApplication(options = {}) {
           if (date) return json(response, 200, await store.read(date));
           return json(response, 200, { dates: await store.list() });
         } catch (error) {
-          if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
+          if (error.code === 'ENOENT') return json(response, 404, { error: '璇ヤ氦鏄撴棩鏆傛棤瀛樻。' });
           return json(response, 400, { error: error.message });
         }
       }
       if (request.method === 'GET' && url.pathname === '/api/trading-days/previous') {
         const before = String(url.searchParams.get('before') || '');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(before)) {
-          return json(response, 400, { error: '基准日期不合法' });
+          return json(response, 400, { error: '鍩哄噯鏃ユ湡涓嶅悎娉? });
         }
         try {
           const date = await getPreviousTradingDay(before, { fetchImpl });
           return json(response, 200, { date });
         } catch (error) {
-          return json(response, 502, { error: error.message || '获取上一交易日失败' });
+          return json(response, 502, { error: error.message || '鑾峰彇涓婁竴浜ゆ槗鏃ュけ璐? });
         }
       }
       if (request.method === 'GET' && url.pathname === '/api/backfill/status') {
@@ -485,18 +496,18 @@ function createApplication(options = {}) {
         }
         const date = String(body?.date || '');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-          return json(response, 400, { error: '交易日期不合法' });
+          return json(response, 400, { error: '浜ゆ槗鏃ユ湡涓嶅悎娉? });
         }
         try {
           await store.read(date);
           return json(response, 200, { archived: true, tradeDate: date });
         } catch (error) {
           if (error.code !== 'ENOENT') {
-            console.error(`[存档读取失败] ${date} ${error.message}，改为现场补筛`);
+            console.error(`[瀛樻。璇诲彇澶辫触] ${date} ${error.message}锛屾敼涓虹幇鍦鸿ˉ绛沗);
           }
         }
         if (backfillJob && backfillJob.status === 'running') {
-          return json(response, 409, { error: `正在补筛 ${backfillJob.date}，请等待完成`, date: backfillJob.date });
+          return json(response, 409, { error: `姝ｅ湪琛ョ瓫 ${backfillJob.date}锛岃绛夊緟瀹屾垚`, date: backfillJob.date });
         }
         void runBackfill(date);
         return json(response, 202, { accepted: true, date });
@@ -506,15 +517,15 @@ function createApplication(options = {}) {
         const code = String(url.searchParams.get('code') || '');
         const type = url.searchParams.get('type') === 'weekly' ? 'weekly' : 'daily';
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(code)) {
-          return json(response, 400, { error: '参数不合法' });
+          return json(response, 400, { error: '鍙傛暟涓嶅悎娉? });
         }
         if (typeof store.downloadImage !== 'function') {
-          return json(response, 404, { error: '当前存储不支持图片' });
+          return json(response, 404, { error: '褰撳墠瀛樺偍涓嶆敮鎸佸浘鐗? });
         }
         try {
           const snapshot = await store.read(date);
           const token = snapshot.images?.[code]?.[type]?.[0]?.token;
-          if (!token) return json(response, 404, { error: '该日期无K线图片' });
+          if (!token) return json(response, 404, { error: '璇ユ棩鏈熸棤K绾垮浘鐗? });
           let buffer = imageCache.get(token);
           if (!buffer) {
             const media = await store.downloadImage(token);
@@ -528,14 +539,14 @@ function createApplication(options = {}) {
           });
           return response.end(buffer);
         } catch (error) {
-          if (error.code === 'ENOENT') return json(response, 404, { error: '该交易日暂无存档' });
+          if (error.code === 'ENOENT') return json(response, 404, { error: '璇ヤ氦鏄撴棩鏆傛棤瀛樻。' });
           return json(response, 500, { error: error.message });
         }
       }
       if (request.method === 'GET' && url.pathname === '/api/kline') {
         const code = String(url.searchParams.get('code') || '');
         if (!/^\d{6}$/.test(code) || !isMainBoardStock({ code })) {
-          return json(response, 400, { error: '股票代码不合法' });
+          return json(response, 400, { error: '鑲＄エ浠ｇ爜涓嶅悎娉? });
         }
         const daily = await fetchDailyKlines(code, { fetchImpl, limit: 320 });
         const klines = daily.slice(-60);
@@ -555,9 +566,9 @@ function createApplication(options = {}) {
         });
         return response.end(content);
       }
-      return json(response, 404, { error: '页面不存在' });
+      return json(response, 404, { error: '椤甸潰涓嶅瓨鍦? });
     } catch (error) {
-      return json(response, 500, { error: '服务暂时不可用' });
+      return json(response, 500, { error: '鏈嶅姟鏆傛椂涓嶅彲鐢? });
     }
   });
 
@@ -572,15 +583,15 @@ function createApplication(options = {}) {
 if (require.main === module) {
   const port = Number(process.env.PORT || 8000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error('PORT必须是有效端口号');
+    console.error('PORT蹇呴』鏄湁鏁堢鍙ｅ彿');
     process.exit(1);
   }
   const { server } = createApplication();
   server.listen(port, '0.0.0.0', () => {
-    console.log(`A股选股服务已启动，监听0.0.0.0:${port}`);
+    console.log(`A鑲￠€夎偂鏈嶅姟宸插惎鍔紝鐩戝惉0.0.0.0:${port}`);
   });
   server.on('error', (error) => {
-    console.error(`服务启动失败：${error.message}`);
+    console.error(`鏈嶅姟鍚姩澶辫触锛?{error.message}`);
     process.exit(1);
   });
 }

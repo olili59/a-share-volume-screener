@@ -9,19 +9,19 @@ function createSignature(timestamp, secret) {
     .digest('base64');
 }
 
-function createMessages(tradeDate, results, batchSize = 20) {
+function createMessages(tradeDate, results, batchSize = 20, overlapSummary) {
   const batches = [];
   for (let index = 0; index < results.length; index += batchSize) {
     batches.push(results.slice(index, index + batchSize));
   }
   if (batches.length === 0) batches.push([]);
 
-  return batches.map((batch, index) => {
-    const lines = [`A股放量上涨选股｜${tradeDate}`];
-    const countLine = `共入选 ${results.length} 只`;
-    lines.push(batches.length > 1 ? `${countLine}（第${index + 1}批/共${batches.length}批）` : countLine);
+  const messages = batches.map((batch, index) => {
+    const lines = [`A鑲℃斁閲忎笂娑ㄩ€夎偂锝?{tradeDate}`];
+    const countLine = `鍏卞叆閫?${results.length} 鍙猔;
+    lines.push(batches.length > 1 ? `${countLine}锛堢${index + 1}鎵?鍏?{batches.length}鎵癸級` : countLine);
     if (batch.length === 0) {
-      lines.push('今日无符合条件的股票。');
+      lines.push('浠婃棩鏃犵鍚堟潯浠剁殑鑲＄エ銆?);
     } else {
       for (const stock of batch) {
         lines.push(`${stock.code} ${stock.name}`);
@@ -29,6 +29,12 @@ function createMessages(tradeDate, results, batchSize = 20) {
     }
     return lines.join('\n');
   });
+
+  if (typeof overlapSummary === 'string' && overlapSummary.length > 0) {
+    messages.push(`鍓?浜ゆ槗鏃ヤ氦闆哱n${overlapSummary}`);
+  }
+
+  return messages;
 }
 
 async function sendReport(options) {
@@ -40,11 +46,12 @@ async function sendReport(options) {
     fetchImpl = fetch,
     now = () => new Date(),
     sentKeys = new Set(),
-    batchSize = 20
+    batchSize = 20,
+    overlapSummary
   } = options;
   if (!webhookUrl) return { sent: 0, skipped: 0, configured: false };
 
-  const messages = createMessages(tradeDate, results, batchSize);
+  const messages = createMessages(tradeDate, results, batchSize, overlapSummary);
   let sent = 0;
   let skipped = 0;
 
@@ -71,10 +78,10 @@ async function sendReport(options) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000)
     });
-    if (!response.ok) throw new Error(`飞书返回HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`椋炰功杩斿洖HTTP ${response.status}`);
     const payload = await response.json();
     if (payload.code !== 0 && payload.StatusCode !== 0) {
-      throw new Error(`飞书推送失败：${payload.msg || payload.StatusMessage || '未知响应'}`);
+      throw new Error(`椋炰功鎺ㄩ€佸け璐ワ細${payload.msg || payload.StatusMessage || '鏈煡鍝嶅簲'}`);
     }
     sentKeys.add(key);
     sent += 1;
