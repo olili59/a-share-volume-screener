@@ -18,6 +18,7 @@ const {
 const { sendReport } = require('./feishu');
 const { createStore } = require('./store');
 const { createFeishuStore } = require('./feishuStore');
+const { createGithubStore } = require('./githubStore');
 const { createChartImages } = require('./chartImage');
 const { getPreviousTradingDay, screenHistoricalDate } = require('./backfill');
 
@@ -94,18 +95,67 @@ async function collectKlines(results, fetchImpl) {
   return klines;
 }
 
+function createDualStore(primary, secondary) {
+  async function save(record) {
+    const slim = { ...record };
+    if (slim.images) delete slim.images;
+    await secondary.save(slim);
+    await primary.save(record);
+  }
+
+  async function read(date) {
+    try {
+      return await primary.read(date);
+    } catch (error) {
+      return secondary.read(date);
+    }
+  }
+
+  async function list() {
+    const [primaryDates, secondaryDates] = await Promise.all([
+      primary.list().catch(() => []),
+      secondary.list().catch(() => [])
+    ]);
+    return [...new Set([...primaryDates, ...secondaryDates])].sort().reverse();
+  }
+
+  const downloadImage = typeof primary.downloadImage === 'function'
+    ? primary.downloadImage.bind(primary)
+    : (typeof secondary.downloadImage === 'function' ? secondary.downloadImage.bind(secondary) : undefined);
+
+  return {
+    save,
+    read,
+    list,
+    downloadImage,
+    supportsImages: Boolean(primary.supportsImages || secondary.supportsImages)
+  };
+}
+
 function createArchiveStore(env, dataDir) {
+  const localStore = createStore(dataDir);
+  const githubToken = env.GITHUB_PAT || env.GITHUB_TOKEN;
+  if (githubToken) {
+    const githubStore = createGithubStore({
+      token: githubToken,
+      repo: env.GITHUB_REPO,
+      branch: env.GITHUB_BRANCH,
+      dir: env.GITHUB_ARCHIVE_DIR
+    });
+    return createDualStore(githubStore, localStore);
+  }
   const appSecret = env.FEISHU_APP_CRED || env.FEISHU_APP_SECRET;
   const appToken = env.FEISHU_BASE_ID || env.FEISHU_BITABLE_APP_TOKEN;
   if (env.FEISHU_APP_ID && appSecret && appToken && env.FEISHU_BITABLE_TABLE_ID) {
-    return createFeishuStore({
+    const cloudStore = createFeishuStore({
       appId: env.FEISHU_APP_ID,
       appSecret,
       appToken,
       tableId: env.FEISHU_BITABLE_TABLE_ID
     });
+    return createDualStore(cloudStore, localStore);
   }
-  return createStore(dataDir);
+  return localStore;
 }
 
 function createApplication(options = {}) {
@@ -135,6 +185,11 @@ function createApplication(options = {}) {
       status: 'not_run',
       updatedAt: null,
       batches: 0
+    },
+    archive: {
+      status: 'idle',
+      error: null,
+      updatedAt: null
     }
   };
 
@@ -142,6 +197,7 @@ function createApplication(options = {}) {
     return {
       ...state,
       push: { ...state.push },
+      archive: { ...state.archive },
       serverTime: now().toISOString(),
       running: Boolean(running)
     };
@@ -186,8 +242,10 @@ function createApplication(options = {}) {
         }
       }
       await store.save(record);
+      state.archive = { status: 'saved', error: null, updatedAt: now().toISOString() };
       console.log(`[存档] ${report.tradeDate} 已保存${results.length}只结果及K线`);
     } catch (error) {
+      state.archive = { status: 'failed', error: error.message, updatedAt: now().toISOString() };
       console.error(`[存档失败] ${error.message}`);
     }
   }
@@ -271,6 +329,7 @@ function createApplication(options = {}) {
         updatedAt: null,
         batches: 0
       };
+      state.archive = { status: 'idle', error: null, updatedAt: null };
 
       try {
         const today = shanghaiDate(now());
@@ -316,6 +375,7 @@ function createApplication(options = {}) {
 
         if (!push) {
           state.push.status = state.push.configured ? 'pending' : 'not_configured';
+          await archiveSnapshot(report, results);
           return { ok: true, ...report };
         }
         if (!manual && minutes >= 18 * 60) {
@@ -324,6 +384,7 @@ function createApplication(options = {}) {
         if (!env.FEISHU_WEBHOOK_URL) {
           state.push.status = 'not_configured';
           state.push.updatedAt = now().toISOString();
+          await archiveSnapshot(report, results);
           return { ok: true, ...report, push: 'not_configured' };
         }
 
@@ -545,4 +606,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApplication };
+module.exports = { createApplication, createDualStore };

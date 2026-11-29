@@ -87,8 +87,22 @@ test('盘中手动刷新不筛选，避免使用不完整成交量', async (cont
 });
 
 test('休市日手动筛选按最近交易日执行', async (context) => {
+  const saved = [];
+  const store = {
+    save: async (record) => {
+      saved.push(record);
+    },
+    read: async () => {
+      const error = new Error('该交易日暂无存档');
+      error.code = 'ENOENT';
+      throw error;
+    },
+    list: async () => [],
+    supportsImages: false
+  };
   const app = createApplication({
     env: {},
+    store,
     now: () => new Date('2026-11-28T10:00:00.000Z'),
     fetchImpl: async (url) => {
       const parsed = new URL(url);
@@ -123,6 +137,9 @@ test('休市日手动筛选按最近交易日执行', async (context) => {
   assert.equal(app.snapshot().status, 'success');
   assert.equal(app.snapshot().tradeDate, '2026-11-26');
   assert.equal(app.snapshot().results.length, 1);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].tradeDate, '2026-11-26');
+  assert.equal(app.snapshot().archive.status, 'saved');
 });
 
 test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {

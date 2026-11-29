@@ -147,6 +147,10 @@ function render(state) {
 
   elements['error-banner'].hidden = !state.error;
   elements['error-banner'].textContent = state.error || '';
+  if (!state.error && state.archive && state.archive.status === 'failed') {
+    elements['error-banner'].hidden = false;
+    elements['error-banner'].textContent = `结果已展示，但未保存到飞书表格：${state.archive.error}`;
+  }
   elements['updated-at'].textContent = formatDateTime(state.updatedAt);
   elements['results-caption'].textContent = state.status === 'history'
     ? `历史存档 ${state.tradeDate}，共 ${state.results.length} 只，按综合分从高到低排列`
