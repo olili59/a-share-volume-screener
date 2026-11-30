@@ -493,6 +493,27 @@ function createApplication(options = {}) {
         void runPipeline({ push: true, manual: true });
         return json(response, 202, { accepted: true });
       }
+      if (request.method === 'POST' && url.pathname === '/api/cron/push') {
+        if (!env.TRIGGER_KEY) {
+          return json(response, 503, { error: '鏈厤缃?TRIGGER_KEY锛屽閮ㄨЕ鍙戝櫒涓嶅彲鐢? });
+        }
+        const providedKey = url.searchParams.get('key') || request.headers['x-trigger-key'];
+        if (providedKey !== env.TRIGGER_KEY) {
+          return json(response, 403, { error: '瑙﹀彂瀵嗛挜涓嶆纭? });
+        }
+        if (running) return json(response, 409, { error: '浠诲姟姝ｅ湪杩愯锛岃绋嶅悗閲嶈瘯' });
+        const today = shanghaiDate(now());
+        try {
+          await store.read(today);
+          return json(response, 200, { ok: true, skipped: '浠婃棩宸插瓨妗?, tradeDate: today });
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            return json(response, 500, { error: `璇诲彇瀛樻。澶辫触锛?{error.message}` });
+          }
+        }
+        void runPipeline({ push: true, catchUp: true });
+        return json(response, 202, { accepted: true });
+      }
       if (request.method === 'GET' && url.pathname === '/api/history') {
         const date = url.searchParams.get('date');
         try {

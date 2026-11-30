@@ -267,3 +267,46 @@ test('褰撴棩宸叉湁瀛樻。鏃跺敜閱掍笉鍐嶉噸澶嶈ˉ璺?, async 
   assert.equal(requests, 0);
   assert.equal(app.snapshot().status, 'idle');
 });
+
+test('cron 瑙﹀彂鎺ュ彛锛氭湭閰嶇疆瀵嗛挜杩斿洖503锛屽瘑閽ラ敊璇繑鍥?03', async (context) => {
+  const app = createApplication({ env: {} });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  context.after(() => { clearInterval(app.timer); app.server.close(); });
+  const { port } = app.server.address();
+
+  const noKey = await fetch(`http://127.0.0.1:${port}/api/cron/push?key=whatever`, { method: 'POST' });
+  assert.equal(noKey.status, 503);
+
+  const withKeyApp = createApplication({ env: { TRIGGER_KEY: 'right-key' } });
+  await new Promise((resolve) => withKeyApp.server.listen(0, '127.0.0.1', resolve));
+  context.after(() => { clearInterval(withKeyApp.timer); withKeyApp.server.close(); });
+  const { port: port2 } = withKeyApp.server.address();
+
+  const wrong = await fetch(`http://127.0.0.1:${port2}/api/cron/push?key=bad`, { method: 'POST' });
+  assert.equal(wrong.status, 403);
+});
+
+test('cron 瑙﹀彂鎺ュ彛锛氬綋鏃ュ凡瀛樻。鏃惰烦杩囦笖涓嶉噸澶嶆帹閫?, async (context) => {
+  let requests = 0;
+  const store = {
+    save: async () => {},
+    read: async () => ({ tradeDate: '2026-11-27', results: [] }),
+    list: async () => ['2026-11-27'],
+    supportsImages: false
+  };
+  const app = createApplication({
+    env: { TRIGGER_KEY: 'right-key', FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
+    store,
+    now: () => new Date('2026-11-27T10:50:00.000Z'),
+    fetchImpl: async () => { requests += 1; return responseWith({}); }
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  context.after(() => { clearInterval(app.timer); app.server.close(); });
+  const { port } = app.server.address();
+
+  const res = await fetch(`http://127.0.0.1:${port}/api/cron/push?key=right-key`, { method: 'POST' });
+  const payload = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(payload.skipped, '浠婃棩宸插瓨妗?);
+  assert.equal(requests, 0);
+});
