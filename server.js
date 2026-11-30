@@ -170,6 +170,13 @@ function createApplication(options = {}) {
   let lastAttemptDate = null;
   let nextRetryAt = 0;
   let backfillJob = null;
+  const PUSH_WINDOW_START = 17 * 60 + 45;
+  const PUSH_WINDOW_END = 18 * 60 + 30;
+  const CATCH_UP_DEADLINE = 23 * 60;
+  const MAX_CATCH_UP_TRIES = 3;
+  let catchUpDate = null;
+  let catchUpTries = 0;
+  let catchUpArchiveChecked = false;
 
   const state = {
     status: 'idle',
@@ -298,7 +305,7 @@ function createApplication(options = {}) {
     }
   }
 
-  async function runPipeline({ push = false, manual = false } = {}) {
+  async function runPipeline({ push = false, manual = false, catchUp = false } = {}) {
     if (running) return running;
 
     const task = (async () => {
@@ -364,7 +371,7 @@ function createApplication(options = {}) {
           await archiveSnapshot(report, results);
           return { ok: true, ...report };
         }
-        if (!manual && minutes >= 18 * 60) {
+        if (!manual && !catchUp && minutes >= 18 * 60) {
           throw new Error('18:00鍓嶆湭瀹屾垚绛涢€夛紝鏈涓嶆帹閫?);
         }
         if (!env.FEISHU_WEBHOOK_URL) {
@@ -430,14 +437,38 @@ function createApplication(options = {}) {
     const date = shanghaiDate(currentTime);
     const { minutes } = shanghaiTime(currentTime);
     if (isWeekendInShanghai(currentTime)) return;
-    if (minutes < 17 * 60 + 45 || minutes >= 18 * 60 + 30) return;
+    if (minutes < PUSH_WINDOW_START || minutes >= CATCH_UP_DEADLINE) return;
     if (running) return;
     if (date === lastAttemptDate && state.status !== 'error') return;
     if (state.status === 'error' && currentTime.getTime() < nextRetryAt) return;
 
+    const afterWindow = minutes >= PUSH_WINDOW_END;
+    if (afterWindow) {
+      if (catchUpDate !== date) {
+        catchUpDate = date;
+        catchUpTries = 0;
+        catchUpArchiveChecked = false;
+      }
+      if (catchUpTries >= MAX_CATCH_UP_TRIES) return;
+      if (!catchUpArchiveChecked) {
+        catchUpArchiveChecked = true;
+        try {
+          await store.read(date);
+          lastAttemptDate = date;
+          console.log(`[瀹氭椂浠诲姟] ${date} 宸叉湁瀛樻。锛岃烦杩囪ˉ璺慲);
+          return;
+        } catch (error) {
+          // 鏃犲瓨妗ｈ鏄庡綋鏃ユ湭鎺ㄩ€侊紝缁х画琛ヨ窇
+        }
+      }
+      catchUpTries += 1;
+      console.log(`[瀹氭椂浠诲姟] ${date} 宸茶繃鎺ㄩ€佺獥鍙ｏ紝鍞ら啋鍚庤ˉ璺戯紙绗?{catchUpTries}娆★級`);
+    } else {
+      console.log(`[瀹氭椂浠诲姟] ${date} 寮€濮嬬瓫閫夊苟鎺ㄩ€乣);
+    }
+
     lastAttemptDate = date;
-    console.log(`[瀹氭椂浠诲姟] ${date} 寮€濮嬬瓫閫夊苟鎺ㄩ€乣);
-    const result = await runPipeline({ push: true });
+    const result = await runPipeline({ push: true, catchUp: afterWindow });
     if (!result.ok) {
       nextRetryAt = currentTime.getTime() + 5 * 60 * 1000;
       console.error(`[瀹氭椂浠诲姟] 澶辫触锛?鍒嗛挓鍚庨噸璇昤);
