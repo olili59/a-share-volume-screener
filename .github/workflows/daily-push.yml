@@ -1,27 +1,30 @@
-name: 姣忔棩閫夎偂鎺ㄩ€?
+name: 每日选股推送
+
 on:
   schedule:
-    # GitHub Actions 鐢?UTC锛?9:45 UTC = 鍖椾含鏃堕棿 17:45锛堝伐浣滄棩锛?    - cron: '45 9 * * 1-5'
+    # GitHub Actions 用 UTC：09:45 UTC = 北京时间 17:45（工作日）
+    - cron: '45 9 * * 1-5'
   workflow_dispatch:
 
 jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: 瑙﹀彂浜戠閫夎偂鎺ㄩ€佹帴鍙?        env:
-          # 浠撳簱涓虹鏈変粨搴擄紝瀵嗛挜鐩存帴鍐呰仈锛涜嫢浠撳簱杞负鍏紑锛岃鏀逛负 GitHub Secrets
+      - name: 触发云端选股推送接口
+        env:
+          # 仓库为私有仓库，密钥直接内联；若仓库转为公开，请改为 GitHub Secrets
           TRIGGER_KEY: 8177692373bf6022367e8340f8084b4e
         run: |
           set -u
           for i in 1 2 3; do
             code=$(curl -sS -o /tmp/resp -w '%{http_code}' -X POST \
               "https://37m01rlh82gcnss0k84.traesite.cn/api/cron/push?key=${TRIGGER_KEY}")
-            echo "绗?${i} 娆¤Е鍙戯細HTTP ${code}"
+            echo "第 ${i} 次触发：HTTP ${code}"
             cat /tmp/resp; echo
             if [ "${code}" = "202" ] || [ "${code}" = "200" ]; then
               exit 0
             fi
             sleep 60
           done
-          echo "瑙﹀彂澶辫触锛氭帴鍙ｆ湭杩斿洖 200/202"
+          echo "触发失败：接口未返回 200/202"
           exit 1

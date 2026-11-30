@@ -3,14 +3,20 @@
 const { getPreviousTradingDay } = require('./backfill');
 
 /**
- * 璁＄畻褰撴棩鍏ラ€夎偂绁ㄤ笌鍓?N 涓氦鏄撴棩鍏ラ€夎偂绁ㄧ殑浜ら泦锛岃繑鍥?5 琛屾眹鎬伙紙姣忚涓€涓亸绉伙級锛? *   2026-11-27-1锛?02728 鐗逛竴鑽笟銆?02949 鍗庨槼鍥介檯銆?00499 绉戣揪鍒堕€? *   2026-11-27-2锛?03949 闆緳闆嗗洟
- *   2026-11-27-3锛氭棤
+ * 计算当日入选股票与前 N 个交易日入选股票的交集，返回 5 行汇总（每行一个偏移）：
+ *   2026-11-27-1：002728 特一药业、002949 华阳国际、600499 科达制造
+ *   2026-11-27-2：603949 雪龙集团
+ *   2026-11-27-3：无
  *   ...
- * 鍚勮浠ユ崲琛岃繛鎺ャ€俙-N` 琛ㄧず涓庡墠 N 涓氦鏄撴棩鐨勪氦闆嗭紱鏃犱氦闆嗘樉绀恒€屾棤銆嶃€? *
+ * 各行以换行连接。`-N` 表示与前 N 个交易日的交集；无交集显示「无」。
+ *
  * @param {object} options
- * @param {string} options.tradeDate 褰撴棩浜ゆ槗鏃?YYYY-MM-DD
- * @param {Array<{code:string,name?:string}>} options.results 褰撴棩鍏ラ€夎偂绁? * @param {{read:function}} options.store 瀛樻。瀛樺偍
- * @param {function} [options.fetchImpl] 鎶撳彇瀹炵幇锛堥€忎紶缁?getPreviousTradingDay锛? * @param {number} [options.lookbackDays=5] 鍥炴函浜ゆ槗鏃ユ暟閲? * @param {function} [options.getPreviousTradingDayImpl] 鍙敞鍏ョ殑鍙栦笂涓€浜ゆ槗鏃ュ嚱鏁帮紙娴嬭瘯鐢級
+ * @param {string} options.tradeDate 当日交易日 YYYY-MM-DD
+ * @param {Array<{code:string,name?:string}>} options.results 当日入选股票
+ * @param {{read:function}} options.store 存档存储
+ * @param {function} [options.fetchImpl] 抓取实现（透传给 getPreviousTradingDay）
+ * @param {number} [options.lookbackDays=5] 回溯交易日数量
+ * @param {function} [options.getPreviousTradingDayImpl] 可注入的取上一交易日函数（测试用）
  */
 async function buildOverlapSummary(options) {
   const {
@@ -38,7 +44,7 @@ async function buildOverlapSummary(options) {
     }
 
     if (!previous) {
-      lines.push(`${tradeDate}-${offset}锛氭棤`);
+      lines.push(`${tradeDate}-${offset}：无`);
       continue;
     }
 
@@ -56,7 +62,7 @@ async function buildOverlapSummary(options) {
         overlapped.push(`${stock.code} ${stock.name || today.get(stock.code)}`);
       }
     }
-    lines.push(`${tradeDate}-${offset}锛?{overlapped.length > 0 ? overlapped.join('銆?) : '鏃?}`);
+    lines.push(`${tradeDate}-${offset}：${overlapped.length > 0 ? overlapped.join('、') : '无'}`);
     cursor = previous;
   }
 

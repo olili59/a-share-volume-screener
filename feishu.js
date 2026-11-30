@@ -10,13 +10,13 @@ function createSignature(timestamp, secret) {
 }
 
 function createMessages(tradeDate, results, overlapSummary) {
-  const head = `${tradeDate} 锝?${results.length} 鍙猔;
+  const head = `${tradeDate} ｜ ${results.length} 只`;
   let stockMessage;
   if (results.length === 0) {
-    stockMessage = `${head} 锝?浠婃棩鏃犵鍚堟潯浠剁殑鑲＄エ銆俙;
+    stockMessage = `${head} ｜ 今日无符合条件的股票。`;
   } else {
-    const stockLine = results.map((stock) => `${stock.code} ${stock.name}`).join(' 锝?');
-    stockMessage = `${head} 锝?${stockLine}`;
+    const stockLine = results.map((stock) => `${stock.code} ${stock.name}`).join(' ｜ ');
+    stockMessage = `${head} ｜ ${stockLine}`;
   }
 
   const messages = [stockMessage];
@@ -67,10 +67,10 @@ async function sendReport(options) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000)
     });
-    if (!response.ok) throw new Error(`椋炰功杩斿洖HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`飞书返回HTTP ${response.status}`);
     const payload = await response.json();
     if (payload.code !== 0 && payload.StatusCode !== 0) {
-      throw new Error(`椋炰功鎺ㄩ€佸け璐ワ細${payload.msg || payload.StatusMessage || '鏈煡鍝嶅簲'}`);
+      throw new Error(`飞书推送失败：${payload.msg || payload.StatusMessage || '未知响应'}`);
     }
     sentKeys.add(key);
     sent += 1;
