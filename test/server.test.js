@@ -8,7 +8,7 @@ function responseWith(payload) {
   return { ok: true, json: async () => payload };
 }
 
-test('休市日定时任务跳过筛选且不推送', async (context) => {
+test('浼戝競鏃ュ畾鏃朵换鍔¤烦杩囩瓫閫変笖涓嶆帹閫?, async (context) => {
   let requests = 0;
   const app = createApplication({
     env: {},
@@ -32,7 +32,7 @@ test('休市日定时任务跳过筛选且不推送', async (context) => {
   assert.equal(requests, 1);
 });
 
-test('未配置飞书时仍完成筛选并显示未配置', async (context) => {
+test('鏈厤缃涔︽椂浠嶅畬鎴愮瓫閫夊苟鏄剧ず鏈厤缃?, async (context) => {
   const app = createApplication({
     env: {},
     now: () => new Date('2026-11-26T09:45:00.000Z'),
@@ -43,7 +43,7 @@ test('未配置飞书时仍完成筛选并显示未配置', async (context) => {
       }
       if (parsed.pathname.includes('/getBoardRankList')) {
         return responseWith({ data: { total: 1, rank_list: [
-          { code: 'sh600000', name: '测试股票', zxj: '11', zdf: '10' }
+          { code: 'sh600000', name: '娴嬭瘯鑲＄エ', zxj: '11', zdf: '10' }
         ] } });
       }
       const history = Array.from({ length: 54 }, (_, index) => [
@@ -69,7 +69,7 @@ test('未配置飞书时仍完成筛选并显示未配置', async (context) => {
   assert.equal(app.snapshot().push.status, 'not_configured');
 });
 
-test('盘中手动刷新不筛选，避免使用不完整成交量', async (context) => {
+test('鐩樹腑鎵嬪姩鍒锋柊涓嶇瓫閫夛紝閬垮厤浣跨敤涓嶅畬鏁存垚浜ら噺', async (context) => {
   const app = createApplication({
     env: {},
     now: () => new Date('2026-11-26T02:00:00.000Z'),
@@ -83,17 +83,17 @@ test('盘中手动刷新不筛选，避免使用不完整成交量', async (cont
   assert.equal(result.skipped, true);
   assert.equal(app.snapshot().status, 'closed');
   assert.equal(app.snapshot().results.length, 0);
-  assert.match(app.snapshot().error, /尚未收盘/);
+  assert.match(app.snapshot().error, /灏氭湭鏀剁洏/);
 });
 
-test('休市日手动筛选按最近交易日执行', async (context) => {
+test('浼戝競鏃ユ墜鍔ㄧ瓫閫夋寜鏈€杩戜氦鏄撴棩鎵ц', async (context) => {
   const saved = [];
   const store = {
     save: async (record) => {
       saved.push(record);
     },
     read: async () => {
-      const error = new Error('该交易日暂无存档');
+      const error = new Error('璇ヤ氦鏄撴棩鏆傛棤瀛樻。');
       error.code = 'ENOENT';
       throw error;
     },
@@ -111,7 +111,7 @@ test('休市日手动筛选按最近交易日执行', async (context) => {
       }
       if (parsed.pathname.includes('/getBoardRankList')) {
         return responseWith({ data: { total: 1, rank_list: [
-          { code: 'sh600000', name: '测试股票', zxj: '11', zdf: '10' }
+          { code: 'sh600000', name: '娴嬭瘯鑲＄エ', zxj: '11', zdf: '10' }
         ] } });
       }
       const history = Array.from({ length: 54 }, (_, index) => [
@@ -142,7 +142,7 @@ test('休市日手动筛选按最近交易日执行', async (context) => {
   assert.equal(app.snapshot().archive.status, 'saved');
 });
 
-test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
+test('鏃鎺ュ彛杩斿洖OHLCV骞舵嫆缁濋潪涓绘澘浠ｇ爜', async (context) => {
   const app = createApplication({
     env: {},
     fetchImpl: async () => responseWith({ data: { sh600000: { day: [
@@ -169,7 +169,7 @@ test('日K接口返回OHLCV并拒绝非主板代码', async (context) => {
   assert.equal(rejected.status, 400);
 });
 
-test('周六17:45不执行定时任务', async (context) => {
+test('鍛ㄥ叚17:45涓嶆墽琛屽畾鏃朵换鍔?, async (context) => {
   let requests = 0;
   const app = createApplication({
     env: { FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
@@ -185,7 +185,7 @@ test('周六17:45不执行定时任务', async (context) => {
   assert.equal(requests, 0);
 });
 
-test('定时推送在当日行情未生成时保持休市不推送', async (context) => {
+test('瀹氭椂鎺ㄩ€佸湪褰撴棩琛屾儏鏈敓鎴愭椂淇濇寔浼戝競涓嶆帹閫?, async (context) => {
   const app = createApplication({
     env: { FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
     now: () => new Date('2026-11-26T09:45:00.000Z'),
@@ -205,7 +205,7 @@ function catchUpFixture() {
     }
     if (parsed.pathname.includes('/getBoardRankList')) {
       return responseWith({ data: { total: 1, rank_list: [
-        { code: 'sh600000', name: '测试股票', zxj: '11', zdf: '10' }
+        { code: 'sh600000', name: '娴嬭瘯鑲＄エ', zxj: '11', zdf: '10' }
       ] } });
     }
     const history = Array.from({ length: 54 }, (_, index) => [
@@ -225,11 +225,11 @@ function catchUpFixture() {
   };
 }
 
-test('过推送窗口后唤醒仍会补跑当日筛选并存档', async (context) => {
+test('杩囨帹閫佺獥鍙ｅ悗鍞ら啋浠嶄細琛ヨ窇褰撴棩绛涢€夊苟瀛樻。', async (context) => {
   const saved = [];
   const store = {
     save: async (record) => { saved.push(record); },
-    read: async () => { const error = new Error('该交易日暂无存档'); error.code = 'ENOENT'; throw error; },
+    read: async () => { const error = new Error('璇ヤ氦鏄撴棩鏆傛棤瀛樻。'); error.code = 'ENOENT'; throw error; },
     list: async () => [],
     supportsImages: false
   };
@@ -248,7 +248,7 @@ test('过推送窗口后唤醒仍会补跑当日筛选并存档', async (context
   assert.equal(saved[0].tradeDate, '2026-11-27');
 });
 
-test('当日已有存档时唤醒不再重复补跑', async (context) => {
+test('褰撴棩宸叉湁瀛樻。鏃跺敜閱掍笉鍐嶉噸澶嶈ˉ璺?, async (context) => {
   let requests = 0;
   const store = {
     save: async () => {},
@@ -268,7 +268,7 @@ test('当日已有存档时唤醒不再重复补跑', async (context) => {
   assert.equal(app.snapshot().status, 'idle');
 });
 
-test('cron 触发接口：未配置密钥返回503，密钥错误返回403', async (context) => {
+test('cron 瑙﹀彂鎺ュ彛锛氭湭閰嶇疆瀵嗛挜杩斿洖503锛屽瘑閽ラ敊璇繑鍥?03', async (context) => {
   const app = createApplication({ env: {} });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   context.after(() => { clearInterval(app.timer); app.server.close(); });
@@ -286,7 +286,7 @@ test('cron 触发接口：未配置密钥返回503，密钥错误返回403', asy
   assert.equal(wrong.status, 403);
 });
 
-test('cron 触发接口：当日已存档时跳过且不重复推送', async (context) => {
+test('cron 瑙﹀彂鎺ュ彛锛氬綋鏃ュ凡瀛樻。鏃惰烦杩囦笖涓嶉噸澶嶆帹閫?, async (context) => {
   let requests = 0;
   const store = {
     save: async () => {},
@@ -307,6 +307,34 @@ test('cron 触发接口：当日已存档时跳过且不重复推送', async (co
   const res = await fetch(`http://127.0.0.1:${port}/api/cron/push?key=right-key`, { method: 'POST' });
   const payload = await res.json();
   assert.equal(res.status, 200);
-  assert.equal(payload.skipped, '今日已存档');
+  assert.equal(payload.skipped, '浠婃棩宸插瓨妗?);
   assert.equal(requests, 0);
+});
+
+test('cron 瑙﹀彂鎺ュ彛锛氬綋鏃ユ棤瀛樻。鏃跺惎鍔?pipeline锛堜笉琚?closed/not_required 鎷︽埅锛?, async (context) => {
+  let pipelineStarted = false;
+  const store = {
+    save: async () => {},
+    read: async () => { const e = new Error('not found'); e.code = 'ENOENT'; throw e; },
+    list: async () => [],
+    supportsImages: false
+  };
+  const app = createApplication({
+    env: { TRIGGER_KEY: 'right-key', FEISHU_WEBHOOK_URL: 'https://example.invalid/webhook' },
+    store,
+    now: () => new Date('2026-12-02T10:50:00.000Z'),
+    fetchImpl: async () => ({ ok: true })
+  });
+  const snap0 = app.snapshot();
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  context.after(() => { clearInterval(app.timer); app.server.close(); });
+  const { port } = app.server.address();
+
+  const res = await fetch(`http://127.0.0.1:${port}/api/cron/push?key=right-key`, { method: 'POST' });
+  assert.equal(res.status, 202);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const snap1 = app.snapshot();
+  // 搴旇繘鍏?running 鎴?success锛岃€屼笉鏄珛鍗宠 closed/not_required 鎷︽埅
+  assert.notEqual(snap1.status, 'closed');
+  assert.notEqual(snap1.push.status, 'not_required');
 });
