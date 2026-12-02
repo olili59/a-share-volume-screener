@@ -171,7 +171,7 @@ function createApplication(options = {}) {
   let nextRetryAt = 0;
   let backfillJob = null;
   const PUSH_WINDOW_START = 14 * 60 + 15;
-  const PUSH_WINDOW_END = 15 * 60;
+  const PUSH_WINDOW_END = 14 * 60 + 30;
   const CATCH_UP_DEADLINE = 23 * 60;
   const MAX_CATCH_UP_TRIES = 3;
   let catchUpDate = null;
@@ -372,8 +372,8 @@ function createApplication(options = {}) {
           await archiveSnapshot(report, results);
           return { ok: true, ...report };
         }
-        if (!manual && !catchUp && minutes >= 15 * 60) {
-          throw new Error('15:00前未完成筛选，本次不推送');
+        if (!manual && !catchUp && minutes >= 14 * 60 + 45) {
+          throw new Error('14:45前未完成筛选，本次不推送');
         }
         if (!env.FEISHU_WEBHOOK_URL) {
           state.push.status = 'not_configured';
