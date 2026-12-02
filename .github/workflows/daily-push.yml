@@ -3,7 +3,7 @@ name: 每日选股推送
 on:
   schedule:
     # GitHub Actions 用 UTC：09:45 UTC = 北京时间 17:45（工作日）
-    - cron: '45 9 * * 1-5'
+    - cron: '15 6 * * 1-5'
   workflow_dispatch:
 
 jobs:
