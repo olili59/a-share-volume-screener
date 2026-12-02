@@ -339,7 +339,7 @@ function createApplication(options = {}) {
           state.error = '当日行情尚未到推送时间，14:15自动筛选推送';
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
-        if (!manual && latestMarketDate !== today) {
+        if (!manual && !catchUp && latestMarketDate !== today && minutes < PUSH_WINDOW_START) {
           state.status = 'closed';
           state.tradeDate = latestMarketDate;
           state.updatedAt = now().toISOString();
@@ -347,8 +347,14 @@ function createApplication(options = {}) {
           state.error = `最近完成交易日为 ${latestMarketDate}，今日暂无收盘行情`;
           return { ok: true, skipped: true, tradeDate: state.tradeDate };
         }
-
-        const tradeDate = latestMarketDate;
+        // 交易日（today === latestMarketDate）用 today；休市日（today !== latestMarketDate）用 latestMarketDate
+        // 14:15推送窗口内：如果today是工作日（周一到周五），用today筛盘中快照
+        // （即使新浪latestMarketDate还没更新到today，盘中日K行已有today数据）
+        // 如果today是周末，用latestMarketDate（最近交易日）
+        const inPushWindow = minutes >= PUSH_WINDOW_START && minutes < CATCH_UP_DEADLINE;
+        const todayIsWeekday = !isWeekendInShanghai(now());
+        const forceToday = manual ? (todayIsWeekday && inPushWindow) : (todayIsWeekday && (inPushWindow || latestMarketDate === today));
+        const tradeDate = forceToday ? today : latestMarketDate;
         phase = 'screen';
         const report = await screenMarket({
           tradeDate,
