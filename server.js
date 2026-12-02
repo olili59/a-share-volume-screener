@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const {
   fetchDailyKlines,
   fetchIndustries,
@@ -498,8 +499,14 @@ function createApplication(options = {}) {
         if (!env.TRIGGER_KEY) {
           return json(response, 503, { error: '未配置 TRIGGER_KEY，外部触发器不可用' });
         }
-        const providedKey = url.searchParams.get('key') || request.headers['x-trigger-key'];
-        if (providedKey !== env.TRIGGER_KEY) {
+        const providedKey = url.searchParams.get('key') || request.headers['x-trigger-key'] || '';
+        const expectedKey = env.TRIGGER_KEY;
+        // 使用常量时间比较防 timing side-channel
+        const providedBuf = Buffer.from(String(providedKey), 'utf8');
+        const expectedBuf = Buffer.from(String(expectedKey), 'utf8');
+        const keyMatch = providedBuf.length === expectedBuf.length
+          && crypto.timingSafeEqual(providedBuf, expectedBuf);
+        if (!keyMatch) {
           return json(response, 403, { error: '触发密钥不正确' });
         }
         if (running) return json(response, 409, { error: '任务正在运行，请稍后重试' });
