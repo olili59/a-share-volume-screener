@@ -451,7 +451,8 @@ async function screenMarket(options = {}) {
     && !isStStock(stock.name)
   ));
   const candidates = rising.filter((stock) => (
-    !Number.isFinite(stock.listedVolumeRatio) || stock.listedVolumeRatio >= 1.8
+    (!Number.isFinite(stock.listedVolumeRatio) || stock.listedVolumeRatio >= 1.8)
+    && Number.isFinite(stock.turnoverRate) && stock.turnoverRate > 6
   ));
   onProgress?.({ total: stocks.length, candidates: candidates.length, completed: 0 });
   let completed = 0;
