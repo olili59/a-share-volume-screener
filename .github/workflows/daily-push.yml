@@ -13,7 +13,7 @@ jobs:
       - name: 触发云端选股推送接口
         env:
           # 仓库为私有仓库，密钥直接内联；若仓库转为公开，请改为 GitHub Secrets
-          TRIGGER_KEY: 8177692373bf6022367e8340f8084b4e
+          TRIGGER_KEY:  ${{ secrets.TRIGGER_KEY }}
         run: |
           set -u
           for i in 1 2 3; do
