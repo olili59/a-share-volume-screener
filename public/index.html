@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="筛选沪深主板中当日成交量达到前5日均量2倍、收涨且收盘价高于前5个交易日均价，并排除连板的股票，每个交易日定时更新。">
+  <meta name="description" content="筛选沪深主板中当日成交量达到前5日均量2倍、换手率高于6%、收涨且收盘价高于前5个交易日均价，并排除连板的股票，每个交易日定时更新。">
   <title>量能选股｜A股主板放量上涨</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -51,6 +51,7 @@
         <div class="rule-item"><span>04</span><div><strong>站上5日均价</strong><small>收盘价高于前5个交易日收盘均价</small></div></div>
         <div class="rule-item"><span>05</span><div><strong>排除连板</strong><small>近6个交易日出现过连续涨停即不入选</small></div></div>
         <div class="rule-item"><span>06</span><div><strong>近期强势</strong><small>前6至50个交易日出现过连涨累计超10%</small></div></div>
+        <div class="rule-item"><span>07</span><div><strong>换手率 &gt; 6%</strong><small>当日换手率高于6%才入选</small></div></div>
       </div>
     </section>
 
