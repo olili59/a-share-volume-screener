@@ -1,7 +1,1 @@
-#!/bin/sh
-set -eu
-
-mkdir -p dist
-cp server.js screener.js feishu.js store.js feishuStore.js githubStore.js chartImage.js backfill.js package.json run.sh dist/
-cp -R public dist/public
-chmod 755 dist/run.sh
+IyEvYmluL3NoCnNldCAtZXUKCm1rZGlyIC1wIGRpc3QKY3Agc2VydmVyLmpzIHNjcmVlbmVyLmpzIGZlaXNodS5qcyBzdG9yZS5qcyBmZWlzaHVTdG9yZS5qcyBnaXRodWJTdG9yZS5qcyBjaGFydEltYWdlLmpzIGJhY2tmaWxsLmpzIG92ZXJsYXAuanMgcGFja2FnZS5qc29uIHJ1bi5zaCBkaXN0LwpjcCAtUiBwdWJsaWMgZGlzdC9wdWJsaWMKY2htb2QgNzU1IGRpc3QvcnVuLnNoCg==
